@@ -919,8 +919,8 @@ class MyReaderTtsManager(
             .getOrDefault(emptyList())
             .map { info ->
                 val friendlyLabel = when (info.name) {
-                    "com.samsung.SMT" -> "삼성 TTS (${info.label})"
-                    "com.google.android.tts" -> "Google 음성 합성 (${info.label})"
+                    "com.samsung.SMT" -> "삼성 TTS"
+                    "com.google.android.tts" -> "Google 음성 합성"
                     else -> info.label.ifBlank { info.name }
                 }
                 TtsEngineInfo(packageName = info.name, label = friendlyLabel)
@@ -982,8 +982,8 @@ class MyReaderTtsManager(
             val pkg = ri.serviceInfo?.packageName ?: continue
             val rawLabel = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg)
             val label = when (pkg) {
-                "com.samsung.SMT" -> "삼성 TTS ($rawLabel)"
-                "com.google.android.tts" -> "Google 음성 합성 ($rawLabel)"
+                "com.samsung.SMT" -> "삼성 TTS"
+                "com.google.android.tts" -> "Google 음성 합성"
                 else -> rawLabel
             }
             discovered[pkg] = TtsEngineInfo(pkg, label)
@@ -993,7 +993,7 @@ class MyReaderTtsManager(
         if (!discovered.containsKey("com.samsung.SMT")) {
             val hasSamsung = runCatching { pm.getPackageInfo("com.samsung.SMT", 0) }.isSuccess
             if (hasSamsung) {
-                discovered["com.samsung.SMT"] = TtsEngineInfo("com.samsung.SMT", "삼성 TTS (시스템)")
+                discovered["com.samsung.SMT"] = TtsEngineInfo("com.samsung.SMT", "삼성 TTS")
             }
         }
 
@@ -1012,27 +1012,27 @@ class MyReaderTtsManager(
     private fun buildCombinedEngineList(systemEngines: List<TtsEngineInfo>): List<TtsEngineInfo> {
         val defaultSystem = TtsEngineInfo(
             packageName = SYSTEM_DEFAULT_ENGINE_PACKAGE,
-            label = "기기 기본 TTS (삼성/시스템 · 오프라인)"
+            label = "기기 기본 TTS"
         )
         val edgeEngine = TtsEngineInfo(
             packageName = EdgeNeuralTtsClient.ENGINE_PACKAGE,
-            label = EdgeNeuralTtsClient.ENGINE_LABEL
+            label = "Microsoft Edge"
         )
         val supertonicEngine = TtsEngineInfo(
             packageName = SupertonicOnnxTtsClient.ENGINE_PACKAGE,
-            label = SupertonicOnnxTtsClient.ENGINE_LABEL
+            label = "Supertonic 2"
         )
         val googleCloudEngine = TtsEngineInfo(
             packageName = CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD,
-            label = CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD_LABEL
+            label = "Google Cloud TTS"
         )
         val azureSpeechEngine = TtsEngineInfo(
             packageName = CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH,
-            label = CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH_LABEL
+            label = "Azure AI Speech"
         )
         val customOpenAiEngine = TtsEngineInfo(
             packageName = CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI,
-            label = CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI_LABEL
+            label = "로컬 TTS 서버"
         )
         return listOf(defaultSystem) +
             systemEngines.distinctBy { it.packageName } +

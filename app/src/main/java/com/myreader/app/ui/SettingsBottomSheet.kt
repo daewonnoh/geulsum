@@ -397,14 +397,19 @@ private fun VoiceAndAudioTab(
                 )
                 for (engine in basicEngines) {
                     val selected = activeEnginePkg == engine.packageName
-                    val subtitle = if (engine.packageName == EdgeNeuralTtsClient.ENGINE_PACKAGE) {
-                        "무가입 무료 신경망 음성 · 한국어 3명 · 인터넷 필요"
-                    } else {
-                        "기기 내장 무료 음성 · 오프라인 즉시 사용"
-                    }
+                    val isEdge = engine.packageName == EdgeNeuralTtsClient.ENGINE_PACKAGE
+                    val isGoogleSystem = engine.packageName == "com.google.android.tts"
                     EngineSelectorRow(
                         label = engine.label,
-                        subtitle = subtitle,
+                        isRecommended = isEdge,
+                        connectionTag = if (isEdge) "인터넷 필요" else "오프라인",
+                        isOnline = isEdge,
+                        qualityTag = when {
+                            isEdge -> "고음질 · 3성우"
+                            isGoogleSystem -> "표준 음질"
+                            else -> "기본 음질"
+                        },
+                        isHighQuality = isEdge,
                         selected = selected,
                         badgeText = null,
                         badgePositive = false,
@@ -425,7 +430,7 @@ private fun VoiceAndAudioTab(
                 if (supertonicEngine != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "오프라인 고음질 · 1회 다운로드",
+                        text = "오프라인 초고음질 · 1회 다운로드",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.mutedInk
@@ -438,7 +443,11 @@ private fun VoiceAndAudioTab(
                     }
                     EngineSelectorRow(
                         label = supertonicEngine.label,
-                        subtitle = "100% 오프라인 ONNX · 44.1kHz · 10성우 (251MB)",
+                        isRecommended = true,
+                        connectionTag = "오프라인",
+                        isOnline = false,
+                        qualityTag = "초고음질 · 10성우",
+                        isHighQuality = true,
                         selected = selected,
                         badgeText = badge,
                         badgePositive = supertonicModelState.isInstalled,
@@ -500,15 +509,19 @@ private fun VoiceAndAudioTab(
                                 CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> ttsSettings.customTtsBaseUrl.isNotBlank()
                                 else -> false
                             }
-                            val subtitle = when (engine.packageName) {
-                                CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> "월 50만 자 F0 무료 · Microsoft 한국어 9성우"
-                                CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> "월 100만~400만 자 무료 · Neural2/WaveNet"
-                                CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> "CosyVoice · Qwen3 · Fish Speech 로컬 서버"
-                                else -> ""
+                            val qualityTag = when (engine.packageName) {
+                                CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> "고음질 · 9성우"
+                                CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> "고음질 · Neural2"
+                                CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> "사용자 지정 AI"
+                                else -> "고음질"
                             }
                             EngineSelectorRow(
                                 label = engine.label,
-                                subtitle = subtitle,
+                                isRecommended = false,
+                                connectionTag = if (engine.packageName == CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI) "로컬 서버" else "인터넷 필요",
+                                isOnline = true,
+                                qualityTag = qualityTag,
+                                isHighQuality = true,
                                 selected = selected,
                                 badgeText = if (isConfigured) "연결됨" else "키 설정",
                                 badgePositive = isConfigured,
@@ -1297,10 +1310,15 @@ private fun SwitchRow(
 }
 
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EngineSelectorRow(
     label: String,
-    subtitle: String,
+    isRecommended: Boolean,
+    connectionTag: String,
+    isOnline: Boolean,
+    qualityTag: String,
+    isHighQuality: Boolean,
     selected: Boolean,
     badgeText: String?,
     badgePositive: Boolean,
@@ -1323,24 +1341,40 @@ private fun EngineSelectorRow(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = label,
                         fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                         color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (isRecommended) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = palette.accent
+                        ) {
+                            Text(
+                                text = "추천",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.onAccent,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     if (badgeText != null) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (badgePositive) Color(0xFF16A34A).copy(alpha = 0.14f) else palette.accent.copy(alpha = 0.12f)
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (badgePositive) Color(0xFF16A34A).copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.14f)
                         ) {
                             Text(
                                 text = badgeText,
@@ -1352,13 +1386,38 @@ private fun EngineSelectorRow(
                         }
                     }
                 }
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = palette.mutedInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // 연결 방식 태그 (오프라인 / 인터넷 필요)
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isOnline) Color(0xFF2563EB).copy(alpha = 0.13f) else Color(0xFF16A34A).copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = connectionTag,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isOnline) Color(0xFF1D4ED8) else Color(0xFF15803D),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    // 음질 등급 태그
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isHighQuality) palette.accent.copy(alpha = 0.14f) else Color.Transparent,
+                        border = if (isHighQuality) null else BorderStroke(1.dp, palette.divider)
+                    ) {
+                        Text(
+                            text = qualityTag,
+                            fontSize = 10.sp,
+                            fontWeight = if (isHighQuality) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isHighQuality) palette.accent else palette.mutedInk,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
             if (showSettingsIcon) {
                 IconButton(
