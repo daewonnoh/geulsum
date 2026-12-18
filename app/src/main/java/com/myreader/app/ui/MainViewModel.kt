@@ -260,7 +260,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val initialViewMode = if (parsed.format == com.myreader.app.model.DocumentFormat.SAMPLE) {
                     ReaderViewMode.REFLOW
                 } else {
-                    settingsRepository.preferredViewMode.value
+                    ReaderViewMode.ORIGINAL
                 }
                 _readerState.update {
                     it.copy(
