@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
                         onCycleTheme = vm::cycleThemeMode,
                         onDismissError = vm::clearMessages,
                         onCheckUpdate = { vm.checkForUpdates(manual = true) },
-                        onOpenUpdateDialog = vm::openUpdateDialog
+                        onOpenUpdateDialog = vm::openUpdateDialog,
+                        onOpenSettings = { vm.setShowSettingsSheet(true) }
                     )
                 } else {
                     BackHandler { vm.closeDocument() }
@@ -159,32 +160,32 @@ class MainActivity : ComponentActivity() {
                             onExportMarkdown = vm::shareMarkdownExport
                         )
                     }
+                }
 
-                    if (readerState.showSettingsSheet) {
-                        SettingsBottomSheet(
-                            playbackState = playbackState,
-                            ttsSettings = ttsSettings,
-                            filterConfig = filterConfig,
-                            pronunciationRules = pronunciationRules,
-                            themeMode = themeMode,
-                            fontSizeSp = fontSizeSp,
-                            currentVersionName = vm.currentVersionName,
-                            updateState = updateState,
-                            supertonicModelState = supertonicModelState,
-                            onDismiss = { vm.setShowSettingsSheet(false) },
-                            onUpdateTts = vm::updateTtsSettings,
-                            onUpdateFilter = vm::updateFilterConfig,
-                            onPreviewVoice = vm::previewVoice,
-                            onSetTheme = vm::setThemeMode,
-                            onSetFontSize = vm::setFontSizeSp,
-                            onAddRule = { p, r -> vm.addPronunciationRule(p, r) },
-                            onDeleteRule = vm::deletePronunciationRule,
-                            onCheckUpdate = { vm.checkForUpdates(manual = true) },
-                            onDownloadSupertonic = vm::downloadSupertonicModels,
-                            onCancelSupertonicDownload = vm::cancelSupertonicDownload,
-                            onDeleteSupertonic = vm::deleteSupertonicModels
-                        )
-                    }
+                if (readerState.showSettingsSheet) {
+                    SettingsBottomSheet(
+                        playbackState = playbackState,
+                        ttsSettings = ttsSettings,
+                        filterConfig = filterConfig,
+                        pronunciationRules = pronunciationRules,
+                        themeMode = themeMode,
+                        fontSizeSp = fontSizeSp,
+                        currentVersionName = vm.currentVersionName,
+                        updateState = updateState,
+                        supertonicModelState = supertonicModelState,
+                        onDismiss = { vm.setShowSettingsSheet(false) },
+                        onUpdateTts = vm::updateTtsSettings,
+                        onUpdateFilter = vm::updateFilterConfig,
+                        onPreviewVoice = vm::previewVoice,
+                        onSetTheme = vm::setThemeMode,
+                        onSetFontSize = vm::setFontSizeSp,
+                        onAddRule = { p, r -> vm.addPronunciationRule(p, r) },
+                        onDeleteRule = vm::deletePronunciationRule,
+                        onCheckUpdate = { vm.checkForUpdates(manual = true) },
+                        onDownloadSupertonic = vm::downloadSupertonicModels,
+                        onCancelSupertonicDownload = vm::cancelSupertonicDownload,
+                        onDeleteSupertonic = vm::deleteSupertonicModels
+                    )
                 }
 
                 AppUpdateDialogHost(

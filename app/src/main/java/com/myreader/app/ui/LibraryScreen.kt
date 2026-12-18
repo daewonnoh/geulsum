@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
@@ -80,7 +81,8 @@ fun LibraryScreen(
     onCycleTheme: () -> Unit,
     onDismissError: () -> Unit,
     onCheckUpdate: () -> Unit,
-    onOpenUpdateDialog: () -> Unit
+    onOpenUpdateDialog: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val palette = LocalReaderPalette.current
 
@@ -120,7 +122,7 @@ fun LibraryScreen(
                         onClick = onCycleTheme,
                         shape = RoundedCornerShape(16.dp),
                         color = palette.surface,
-                        modifier = Modifier.padding(end = 12.dp)
+                        modifier = Modifier.padding(end = 6.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -138,6 +140,24 @@ fun LibraryScreen(
                                 fontSize = 12.sp,
                                 color = palette.ink,
                                 fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.surface,
+                        modifier = Modifier.padding(end = 12.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "설정",
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
