@@ -452,8 +452,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val entity = _readerState.value.openEntity ?: return
         viewModelScope.launch {
             documentRepository.saveCropMargins(doc.id, margins)
+            documentRepository.clearOcrCache(doc.id)
             _readerState.update { it.copy(isCropEditMode = false) }
             openDocument(entity)
+        }
+    }
+
+    fun reparseCurrentDocumentWithOcr() {
+        val entity = _readerState.value.openEntity ?: return
+        viewModelScope.launch {
+            ttsManager.pause()
+            _readerState.update { it.copy(audioJobStatus = "고정밀 한글 OCR 준비 중...") }
+            val result = documentRepository.loadParsedDocument(
+                entity = entity,
+                forceOcr = true,
+                onOcrProgress = { page, total ->
+                    _readerState.update { it.copy(audioJobStatus = "고정밀 한글 OCR 인식 중... ($page/$total 페이지)") }
+                }
+            )
+            result.onSuccess { parsed ->
+                val queue = SpeechQueueBuilder.buildQueue(
+                    document = parsed,
+                    footnoteMode = ttsSettings.value.footnoteMode,
+                    filterConfig = filterConfig.value,
+                    announceFootnoteCue = ttsSettings.value.announceFootnoteCue
+                )
+                _readerState.update {
+                    it.copy(
+                        openDocument = parsed,
+                        segments = queue,
+                        audioJobStatus = "고정밀 한글 OCR 완료! (${queue.size}문장 인식 · 자동 저장됨)"
+                    )
+                }
+                ttsManager.setQueue(queue, parsed.footnotes, startIndex = 0)
+            }.onFailure { err ->
+                _readerState.update {
+                    it.copy(audioJobStatus = "OCR 인식 실패: ${err.message ?: "알 수 없는 오류"}")
+                }
+            }
         }
     }
 

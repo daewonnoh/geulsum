@@ -52,4 +52,27 @@ class PdfLayoutAnalyzerTest {
         assertTrue("각주 바운딩 박스 좌표 보존", doc.footnotes["1"]?.rects?.size == 2)
         assertTrue("본문에 각주 1 참조 매칭", doc.paragraphs.any { p -> p.footnoteRefs.any { it.number == "1" } })
     }
+
+    @Test
+    fun handlesSymbolFootnotesWithoutRegexCrash() {
+        val pageLines = listOf(
+            PdfLineInfo(0, "소설 쓰는 로봇*", 0.15f, 0.12f, 0.85f, 0.16f, 15.0f),
+            PdfLineInfo(0, "노대원**", 0.42f, 0.18f, 0.58f, 0.21f, 11.0f),
+            PdfLineInfo(0, "본문 첫 번째 문장입니다. 이어서 두 번째 문장이 나옵니다.", 0.10f, 0.28f, 0.90f, 0.30f, 10.0f),
+            PdfLineInfo(0, "* 이 논문은 학술대회 발표문을 수정 보완한 것이다.", 0.10f, 0.78f, 0.88f, 0.80f, 8.5f),
+            PdfLineInfo(0, "** 제주대학교 국어교육과 부교수", 0.10f, 0.82f, 0.65f, 0.84f, 8.5f)
+        )
+
+        val doc = PdfLayoutAnalyzer.analyze(
+            pagesLines = listOf(pageLines),
+            documentId = "pdf_sym",
+            title = "기호 각주 테스트"
+        )
+
+        assertEquals(2, doc.footnotes.size)
+        assertTrue(doc.footnotes.containsKey("*"))
+        assertTrue(doc.footnotes.containsKey("**"))
+        assertTrue(doc.paragraphs.any { p -> p.footnoteRefs.any { it.number == "*" } })
+        assertTrue(doc.paragraphs.any { p -> p.footnoteRefs.any { it.number == "**" } })
+    }
 }

@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
                         onOpenSettings = { vm.setShowSettingsSheet(true) },
                         onCacheDocumentAudio = vm::cacheCurrentDocumentAudio,
                         onExportMp3 = vm::exportCurrentDocumentToMp3,
+                        onReparseWithOcr = vm::reparseCurrentDocumentWithOcr,
                         audioJobStatus = readerState.audioJobStatus,
                         onClearAudioJobStatus = vm::clearAudioJobStatus,
                         onSwitchToOfflineTts = vm::switchToOfflineSystemTts,

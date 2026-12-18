@@ -9,6 +9,8 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import java.io.File
 import java.io.InputStream
+import java.text.Normalizer
+import kotlin.math.abs
 
 /**
  * PDFBox-Android를 사용하여 각 페이지의 줄 단위 텍스트, 바운딩 박스 좌표(0..1),
@@ -16,15 +18,42 @@ import java.io.InputStream
  */
 object PdfParser {
 
+    data class ParseResultWithQuality(
+        val document: ParsedDocument,
+        val totalGlyphs: Int,
+        val corruptedGlyphs: Int
+    ) {
+        val needsOcrFallback: Boolean
+            get() {
+                val pages = document.pageCount.coerceAtLeast(1)
+                val totalChars = document.paragraphs.sumOf { it.text.length }
+                val avgCharsPerPage = totalChars.toFloat() / pages.toFloat()
+                // 1. 스캔 PDF (텍스트 레이어가 거의 없음)
+                if (avgCharsPerPage < 35f) return true
+                // 2. 폰트 ToUnicode CMap 손상 글리프 비율이 3% 이상
+                if (totalGlyphs >= 30 && (corruptedGlyphs.toFloat() / totalGlyphs.toFloat()) >= 0.03f) return true
+                return false
+            }
+    }
+
+    fun parseWithQuality(
+        file: File,
+        documentId: String,
+        title: String,
+        cropMargins: CropMargins = CropMargins()
+    ): ParseResultWithQuality {
+        PDDocument.load(file).use { pdDoc ->
+            return parseDocumentWithQuality(pdDoc, documentId, title, file.absolutePath, cropMargins)
+        }
+    }
+
     fun parse(
         file: File,
         documentId: String,
         title: String,
         cropMargins: CropMargins = CropMargins()
     ): ParsedDocument {
-        PDDocument.load(file).use { pdDoc ->
-            return parseDocument(pdDoc, documentId, title, file.absolutePath, cropMargins)
-        }
+        return parseWithQuality(file, documentId, title, cropMargins).document
     }
 
     fun parse(
@@ -35,19 +64,21 @@ object PdfParser {
         cropMargins: CropMargins = CropMargins()
     ): ParsedDocument {
         PDDocument.load(inputStream).use { pdDoc ->
-            return parseDocument(pdDoc, documentId, title, localFilePath, cropMargins)
+            return parseDocumentWithQuality(pdDoc, documentId, title, localFilePath, cropMargins).document
         }
     }
 
-    private fun parseDocument(
+    private fun parseDocumentWithQuality(
         pdDoc: PDDocument,
         documentId: String,
         title: String,
         localFilePath: String?,
         cropMargins: CropMargins
-    ): ParsedDocument {
+    ): ParseResultWithQuality {
         val pageCount = pdDoc.numberOfPages
         val allPagesLines = ArrayList<List<PdfLineInfo>>(pageCount)
+        var totalGlyphs = 0
+        var corruptedGlyphs = 0
 
         for (pageIndex in 0 until pageCount) {
             val page = pdDoc.getPage(pageIndex)
@@ -61,16 +92,87 @@ object PdfParser {
                 endPage = pageIndex + 1
             }
             collector.getText(pdDoc)
-            allPagesLines.add(collector.lines)
+            totalGlyphs += collector.totalGlyphs
+            corruptedGlyphs += collector.corruptedGlyphs
+            allPagesLines.add(mergeLineFragments(collector.lines))
         }
 
-        return PdfLayoutAnalyzer.analyze(
+        val doc = PdfLayoutAnalyzer.analyze(
             pagesLines = allPagesLines,
             documentId = documentId,
             title = title,
             localFilePath = localFilePath,
             cropMargins = cropMargins
         )
+        return ParseResultWithQuality(doc, totalGlyphs, corruptedGlyphs)
+    }
+
+    /**
+     * PDFTextStripper.writeString()이 같은 줄을 폰트/자간 변화로 여러 조각(Fragment)으로
+     * 쪼개 호출하는 경우를 방지하기 위해, 같은 Y 기준선의 조각들을 X좌표 순으로 한 줄로 병합합니다.
+     * (단, 수평 간격이 0.08 이상 크게 벌어지면 실제 2단 열 경계로 유지)
+     */
+    internal fun mergeLineFragments(fragments: List<PdfLineInfo>): List<PdfLineInfo> {
+        if (fragments.size <= 1) return fragments
+        val sorted = fragments.sortedWith(compareBy<PdfLineInfo> { (it.top + it.bottom) * 0.5f }.thenBy { it.left })
+        val groups = mutableListOf<MutableList<PdfLineInfo>>()
+
+        for (frag in sorted) {
+            val fragMidY = (frag.top + frag.bottom) * 0.5f
+            val fragH = (frag.bottom - frag.top).coerceAtLeast(0.010f)
+            val targetGroup = groups.firstOrNull { g ->
+                val ref = g.first()
+                val refMidY = (ref.top + ref.bottom) * 0.5f
+                val refH = (ref.bottom - ref.top).coerceAtLeast(0.010f)
+                abs(fragMidY - refMidY) <= maxOf(refH, fragH) * 0.55f
+            }
+            if (targetGroup != null) {
+                targetGroup.add(frag)
+            } else {
+                groups.add(mutableListOf(frag))
+            }
+        }
+
+        val mergedLines = mutableListOf<PdfLineInfo>()
+        for (group in groups) {
+            group.sortBy { it.left }
+            var cur = group[0]
+            for (i in 1 until group.size) {
+                val next = group[i]
+                val gap = next.left - cur.right
+                // 수평 간격이 페이지 폭의 8% 미만이면 같은 열의 한 줄로 병합
+                if (gap < 0.08f) {
+                    val needSpace = gap > 0.004f && !cur.text.endsWith(" ") && !next.text.startsWith(" ")
+                    val sep = if (needSpace) " " else ""
+                    val baseOffset = cur.text.length + sep.length
+                    val combinedText = cur.text + sep + next.text
+                    val combinedCharRects = ArrayList<TextRect?>(combinedText.length).apply {
+                        addAll(cur.charRects)
+                        if (needSpace) add(null)
+                        addAll(next.charRects)
+                    }
+                    val combinedRefs = cur.superscriptRefs + next.superscriptRefs.map {
+                        it.copy(charOffset = baseOffset + it.charOffset)
+                    }
+                    cur = PdfLineInfo(
+                        pageIndex = cur.pageIndex,
+                        text = combinedText,
+                        left = minOf(cur.left, next.left),
+                        top = minOf(cur.top, next.top),
+                        right = maxOf(cur.right, next.right),
+                        bottom = maxOf(cur.bottom, next.bottom),
+                        fontSize = if (cur.text.length >= next.text.length) cur.fontSize else next.fontSize,
+                        superscriptRefs = combinedRefs,
+                        charRects = combinedCharRects
+                    )
+                } else {
+                    mergedLines.add(cur)
+                    cur = next
+                }
+            }
+            mergedLines.add(cur)
+        }
+        return mergedLines
     }
 
     private class CoordinateLineStripper(
@@ -80,10 +182,21 @@ object PdfParser {
     ) : PDFTextStripper() {
 
         val lines = mutableListOf<PdfLineInfo>()
+        var totalGlyphs = 0
+        var corruptedGlyphs = 0
 
         override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
-            val raw = text?.trim() ?: return
-            if (raw.isEmpty() || textPositions.isNullOrEmpty()) return
+            if (textPositions.isNullOrEmpty()) return
+            for (tp in textPositions) {
+                totalGlyphs++
+                val u = tp.unicode
+                if (u.isNullOrEmpty() || u.any { it == '\uFFFD' || it in '\uE000'..'\uF8FF' }) {
+                    corruptedGlyphs++
+                }
+            }
+            val normalizedRaw = text?.let { Normalizer.normalize(it, Normalizer.Form.NFC) }?.trim() ?: return
+            val raw = normalizedRaw.replace(Regex("[\uFFFD\uE000-\uF8FF]"), "").trim()
+            if (raw.isEmpty()) return
 
             val validPositions = textPositions.filter { !it.unicode.isNullOrBlank() }
             if (validPositions.isEmpty()) return

@@ -5,21 +5,38 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.myreader.app.model.CropMargins
 import com.myreader.app.model.DocumentFormat
+import com.myreader.app.model.FootnoteItem
+import com.myreader.app.model.ParagraphBlock
 import com.myreader.app.model.ParsedDocument
+import com.myreader.app.model.TocEntry
 import com.myreader.app.parser.DocxParser
+import com.myreader.app.parser.PdfOcrParser
 import com.myreader.app.parser.PdfParser
 import com.myreader.app.parser.SamplePaperProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
+
+@Serializable
+private data class CachedOcrPayload(
+    val paragraphs: List<ParagraphBlock>,
+    val footnotes: Map<String, FootnoteItem>,
+    val toc: List<TocEntry>,
+    val pageCount: Int
+)
 
 class DocumentRepository(
     private val context: Context,
     private val documentDao: DocumentDao,
     private val cropDao: DocumentCropDao
 ) {
+    private val cacheJson = Json { ignoreUnknownKeys = true }
+    private val ocrCacheDir: File by lazy { File(context.filesDir, "ocr_cache").apply { mkdirs() } }
     val documents: Flow<List<DocumentEntity>> = documentDao.observeAll()
 
     suspend fun ensureSampleDocument() = withContext(Dispatchers.IO) {
@@ -74,7 +91,11 @@ class DocumentRepository(
         }
     }
 
-    suspend fun loadParsedDocument(entity: DocumentEntity): Result<ParsedDocument> = withContext(Dispatchers.IO) {
+    suspend fun loadParsedDocument(
+        entity: DocumentEntity,
+        forceOcr: Boolean = false,
+        onOcrProgress: (currentPage: Int, totalPages: Int) -> Unit = { _, _ -> }
+    ): Result<ParsedDocument> = withContext(Dispatchers.IO) {
         runCatching {
             val format = runCatching { DocumentFormat.valueOf(entity.format) }
                 .getOrDefault(DocumentFormat.SAMPLE)
@@ -90,8 +111,63 @@ class DocumentRepository(
             val crop = cropDao.getForDocument(entity.id)?.let {
                 CropMargins(it.left, it.top, it.right, it.bottom)
             } ?: CropMargins()
+
+            if (format == DocumentFormat.PDF) {
+                val cacheFile = File(ocrCacheDir, "${entity.id}.json")
+                if (!forceOcr && cacheFile.exists()) {
+                    val cached = runCatching {
+                        val payload = cacheJson.decodeFromString<CachedOcrPayload>(cacheFile.readText())
+                        ParsedDocument(
+                            id = entity.id,
+                            title = entity.title,
+                            format = DocumentFormat.PDF,
+                            localFilePath = file.absolutePath,
+                            paragraphs = payload.paragraphs,
+                            footnotes = payload.footnotes,
+                            toc = payload.toc,
+                            pageCount = payload.pageCount
+                        )
+                    }.getOrNull()
+                    if (cached != null) return@runCatching cached
+                }
+
+                if (forceOcr) {
+                    val ocrDoc = PdfOcrParser.parse(file, entity.id, entity.title, crop, onOcrProgress)
+                    saveOcrCache(cacheFile, ocrDoc)
+                    return@runCatching ocrDoc
+                }
+
+                val qualityResult = PdfParser.parseWithQuality(file, entity.id, entity.title, crop)
+                if (qualityResult.needsOcrFallback) {
+                    val ocrDoc = runCatching {
+                        PdfOcrParser.parse(file, entity.id, entity.title, crop, onOcrProgress)
+                    }.getOrNull()
+                    if (ocrDoc != null && ocrDoc.paragraphs.isNotEmpty()) {
+                        saveOcrCache(cacheFile, ocrDoc)
+                        return@runCatching ocrDoc
+                    }
+                }
+                return@runCatching qualityResult.document
+            }
+
             parseLocalFile(entity.id, entity.title, format, file, crop)
         }
+    }
+
+    private fun saveOcrCache(cacheFile: File, doc: ParsedDocument) {
+        runCatching {
+            val payload = CachedOcrPayload(
+                paragraphs = doc.paragraphs,
+                footnotes = doc.footnotes,
+                toc = doc.toc,
+                pageCount = doc.pageCount
+            )
+            cacheFile.writeText(cacheJson.encodeToString(payload))
+        }
+    }
+
+    suspend fun clearOcrCache(docId: String) = withContext(Dispatchers.IO) {
+        runCatching { File(ocrCacheDir, "$docId.json").delete() }
     }
 
     suspend fun saveProgress(docId: String, segmentIndex: Int, totalSegments: Int) = withContext(Dispatchers.IO) {
@@ -102,6 +178,7 @@ class DocumentRepository(
         entity.localFilePath?.let { path ->
             runCatching { File(path).delete() }
         }
+        runCatching { File(ocrCacheDir, "${entity.id}.json").delete() }
         documentDao.deleteById(entity.id)
     }
 

@@ -3,6 +3,7 @@ package com.myreader.app.tts
 import com.myreader.app.model.SpeechLanguage
 import com.myreader.app.model.VoiceOption
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -53,11 +54,37 @@ class EdgeNeuralTtsClient(private val cacheDir: File) {
                 return@runCatching cachedFile
             }
 
-            val bytes = requestAudioBytes(cleanText, voiceName, rateStr, pitchStr)
-            if (bytes.isEmpty()) {
-                throw IllegalStateException("Edge Neural 음성 데이터를 받지 못했습니다.")
+            // 일시적 WebSocket 끊김/Rate-Limit 방어를 위해 최대 3회 자동 재시도
+            var lastError: Throwable? = null
+            var bytes = ByteArray(0)
+            val delaysMs = longArrayOf(0L, 350L, 850L)
+            for (attempt in delaysMs.indices) {
+                if (delaysMs[attempt] > 0L) delay(delaysMs[attempt])
+                try {
+                    val result = requestAudioBytes(cleanText, voiceName, rateStr, pitchStr)
+                    if (result.size > 256) {
+                        bytes = result
+                        break
+                    }
+                    lastError = IllegalStateException("Edge Neural 음성 데이터가 비어 있습니다.")
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                    lastError = t
+                }
             }
-            cachedFile.writeBytes(bytes)
+
+            if (bytes.size <= 256) {
+                throw lastError ?: IllegalStateException("Edge Neural 음성 데이터를 받지 못했습니다.")
+            }
+
+            // 원자적 파일 쓰기 (.tmp -> rename)로 취소 시 손상된 캐시 파일 방지
+            val tempFile = File(audioCacheDir, "$cacheKey.${UUID.randomUUID()}.tmp")
+            tempFile.writeBytes(bytes)
+            if (cachedFile.exists()) cachedFile.delete()
+            if (!tempFile.renameTo(cachedFile)) {
+                tempFile.copyTo(cachedFile, overwrite = true)
+                runCatching { tempFile.delete() }
+            }
             trimCacheIfNeeded()
             cachedFile
         }

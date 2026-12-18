@@ -34,7 +34,7 @@ data class PdfLineInfo(
 object PdfLayoutAnalyzer {
 
     private val pageNumberRegex = Regex("^\\s*[-–—]?\\s*(?:page\\s*)?\\d{1,4}\\s*[-–—]?\\s*$", RegexOption.IGNORE_CASE)
-    private val footnoteStartRegex = Regex("^\\s*(?:\\[(\\d{1,3})\\]|(\\d{1,3})\\)|(\\d{1,3})\\.(?=\\s)|([¹²³⁴⁵⁶⁷⁸⁹⁰]+))\\s*(.+)$")
+    private val footnoteStartRegex = Regex("^\\s*(?:\\[(\\d{1,3})\\]|(\\d{1,3})\\)|(\\d{1,3})\\.(?=\\s)|([¹²³⁴⁵⁶⁷⁸⁹⁰]+)|(\\*\\*|\\*|†))\\s*(.+)$")
 
     private val superscriptMap = mapOf(
         '¹' to '1', '²' to '2', '³' to '3', '⁴' to '4', '⁵' to '5',
@@ -161,10 +161,13 @@ object PdfLayoutAnalyzer {
             if (isBottomZone && match != null && (isSmallerFont || line.top >= 0.72f)) {
                 val rawNum = match.groupValues[1].ifEmpty {
                     match.groupValues[2].ifEmpty {
-                        match.groupValues[3].ifEmpty { normalizeSuperscript(match.groupValues[4]) }
+                        match.groupValues[3].ifEmpty {
+                            match.groupValues[4].takeIf { it.isNotEmpty() }?.let { normalizeSuperscript(it) }
+                                ?: match.groupValues[5]
+                        }
                     }
                 }
-                val content = match.groupValues[5].trim()
+                val content = match.groupValues[6].trim()
                 if (rawNum.isNotEmpty() && content.isNotEmpty()) {
                     currentFnNum = rawNum
                     footnoteLineIndices.add(i)
@@ -224,7 +227,18 @@ object PdfLayoutAnalyzer {
             }
         }
 
+        // 실제 2단 논문인지 검증: 같은 Y 높이에 좌열과 우열이 나란히 쌍으로 존재하는 줄이 3쌍 이상이어야 함
+        val pairedRows = leftCol.count { l ->
+            val lMid = (l.top + l.bottom) * 0.5f
+            val lH = (l.bottom - l.top).coerceAtLeast(0.012f)
+            rightCol.any { r ->
+                val rMid = (r.top + r.bottom) * 0.5f
+                abs(lMid - rMid) <= lH * 1.2f && (r.left - l.right) >= 0.02f
+            }
+        }
+
         val isTwoColumn = leftCol.size >= 3 && rightCol.size >= 3 &&
+            pairedRows >= 3 &&
             (leftCol.size + rightCol.size) >= (lines.size * 0.55f)
 
         if (!isTwoColumn) {
@@ -303,17 +317,25 @@ object PdfLayoutAnalyzer {
                     inRef = true
                 }
 
-                // 텍스트 내 인라인 각주 표기(1), ¹, [1]) 중 이 페이지에 실제 각주가 있는 것 매칭
+                // 텍스트 내 인라인 각주 표기(1), ¹, [1], *, **) 중 이 페이지에 실제 각주가 있는 것 매칭
                 val allRefs = currentRefs.toMutableList()
                 if (pageFootnoteNumbers.isNotEmpty()) {
                     for (num in pageFootnoteNumbers) {
                         if (allRefs.any { it.number == num }) continue
+                        val escapedNum = Regex.escape(num)
                         val sup = toSuperscript(num)
-                        val patterns = listOf(
-                            Regex("(?<=[가-힣A-Za-z.다요)])\\s*$num\\)"),
-                            Regex("\\[$num\\]"),
-                            Regex(Regex.escape(sup))
-                        )
+                        val isSymbol = num.all { it == '*' || it == '†' }
+                        val patterns = if (isSymbol) {
+                            listOf(
+                                Regex("(?<=[가-힣A-Za-z.다요)])\\s*$escapedNum(?!\\*)")
+                            )
+                        } else {
+                            listOf(
+                                Regex("(?<=[가-힣A-Za-z.다요)])\\s*$escapedNum\\)"),
+                                Regex("\\[$escapedNum\\]"),
+                                Regex(Regex.escape(sup))
+                            )
+                        }
                         for (pat in patterns) {
                             val m = pat.find(text)
                             if (m != null) {

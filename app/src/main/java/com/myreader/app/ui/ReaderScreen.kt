@@ -153,6 +153,7 @@ fun ReaderScreen(
     onOpenSettings: () -> Unit,
     onCacheDocumentAudio: () -> Unit,
     onExportMp3: () -> Unit,
+    onReparseWithOcr: () -> Unit,
     audioJobStatus: String?,
     onClearAudioJobStatus: () -> Unit,
     onSwitchToOfflineTts: () -> Unit,
@@ -351,6 +352,15 @@ fun ReaderScreen(
                                         onCycleFootnoteMode()
                                     }
                                 )
+                                if (document.format == DocumentFormat.PDF) {
+                                    DropdownMenuItem(
+                                        text = { Text("고정밀 한글 OCR로 다시 읽기") },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onReparseWithOcr()
+                                        }
+                                    )
+                                }
                                 if (document.format == DocumentFormat.PDF && viewMode == ReaderViewMode.ORIGINAL) {
                                     DropdownMenuItem(
                                         text = { Text(if (isCropEditMode) "여백 자르기 닫기" else "PDF 여백 자르기") },

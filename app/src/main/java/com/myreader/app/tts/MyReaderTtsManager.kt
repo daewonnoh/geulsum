@@ -642,20 +642,20 @@ class MyReaderTtsManager(
         val (rate, pitch) = resolveAudioParams(isFootnote = seg.isFootnote)
         val textToSpeak = seg.spokenText.take(2800)
 
-        // 다음 문장 1개 미리 받기 (Pre-fetch)
-        segments.getOrNull(index + 1)?.let { nextSeg ->
-            val nextLang = if (currentSettings.autoSwitchLanguage) nextSeg.language else SpeechLanguage.KOREAN
-            val nextVoice = resolveEdgeVoiceName(nextLang)
-            val (nextRate, nextPitch) = resolveAudioParams(isFootnote = nextSeg.isFootnote)
-            edgePrefetchJob = edgeScope.launch {
-                edgeClient.synthesizeToFile(nextSeg.spokenText.take(2800), nextVoice, nextRate, nextPitch)
-            }
-        }
-
         edgePlayJob = edgeScope.launch {
             val res = edgeClient.synthesizeToFile(textToSpeak, voiceName, rate, pitch)
             if (nonce != utteranceNonce || !playingFlag) return@launch
             res.onSuccess { file ->
+                // 현재 문장 재생이 시작된 직후에 다음 문장 1개를 미리 받아 동시 WebSocket 충돌 방지
+                segments.getOrNull(index + 1)?.let { nextSeg ->
+                    val nextLang = if (currentSettings.autoSwitchLanguage) nextSeg.language else SpeechLanguage.KOREAN
+                    val nextVoice = resolveEdgeVoiceName(nextLang)
+                    val (nextRate, nextPitch) = resolveAudioParams(isFootnote = nextSeg.isFootnote)
+                    edgePrefetchJob?.cancel()
+                    edgePrefetchJob = edgeScope.launch {
+                        edgeClient.synthesizeToFile(nextSeg.spokenText.take(2800), nextVoice, nextRate, nextPitch)
+                    }
+                }
                 playMp3File(
                     file = file,
                     onCompleted = {
