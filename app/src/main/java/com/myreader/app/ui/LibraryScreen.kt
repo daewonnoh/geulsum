@@ -540,6 +540,32 @@ fun CreatorCreditCard(
                     fontWeight = FontWeight.Medium
                 )
             }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://daewonnoh.github.io/geulsum/"))
+                            context.startActivity(intent)
+                        }
+                    }
+                    .padding(vertical = 3.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Language,
+                    contentDescription = "글숨 웹페이지",
+                    tint = palette.accent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "글숨 웹페이지 · daewonnoh.github.io/geulsum",
+                    fontSize = 12.sp,
+                    color = palette.accent,
+                    fontWeight = FontWeight.Medium
+                )
+            }
 
             if (onCheckUpdate != null) {
                 Spacer(Modifier.height(10.dp))
