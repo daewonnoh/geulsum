@@ -288,6 +288,172 @@
       text-decoration: none;
       font-weight: 600;
     }
+
+    /* 스크린샷 미리보기 갤러리 */
+    .shots-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .shot-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .shot-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 12px 28px rgba(55, 48, 163, 0.12);
+    }
+    .shot-frame {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 3px solid var(--border);
+      background: var(--surface-2);
+      cursor: zoom-in;
+      aspect-ratio: 488 / 1024;
+    }
+    .shot-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .shot-zoom-hint {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(13, 16, 37, 0.72);
+      color: #fff;
+      pointer-events: none;
+    }
+    .shot-caption h3 {
+      font-size: 0.96rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .shot-caption p {
+      font-size: 0.83rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .swipe-hint {
+      display: none;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    @media (max-width: 859px) {
+      .shots-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 559px) {
+      .swipe-hint { display: block; }
+      .shots-grid {
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        gap: 14px;
+        padding-bottom: 8px;
+        -webkit-overflow-scrolling: touch;
+      }
+      .shot-card {
+        flex: 0 0 74%;
+        scroll-snap-align: start;
+      }
+    }
+
+    /* 성우 가이드 연결 배너 */
+    .voice-banner {
+      margin-top: 20px;
+      padding: 20px 22px;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .voice-banner h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .voice-banner p {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    /* 라이트박스 모달 */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: rgba(10, 12, 28, 0.86);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-inner {
+      position: relative;
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+    }
+    .lightbox-inner img {
+      max-height: 78vh;
+      width: auto;
+      max-width: 100%;
+      border-radius: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .lightbox-caption {
+      color: #eef2ff;
+      font-size: 0.92rem;
+      margin-top: 12px;
+    }
+    .lb-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(20, 24, 52, 0.8);
+      color: #fff;
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+    .lb-prev { left: -12px; }
+    .lb-next { right: -12px; }
+    .lb-close {
+      position: absolute;
+      top: -14px;
+      right: -6px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(20, 24, 52, 0.9);
+      color: #fff;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -298,7 +464,9 @@
         <span>글숨</span>
       </a>
       <nav class="nav-links">
+        <a href="#screenshots">화면 미리보기</a>
         <a href="#features">주요 기능</a>
+        <a href="voices.html">성우 가이드</a>
         <a href="#install">설치 안내</a>
         <a href="https://github.com/daewonnoh/geulsum/releases" target="_blank" rel="noopener">릴리스</a>
       </nav>
@@ -327,6 +495,58 @@
       </div>
       <div class="release-meta" id="release-meta">
         Android 8.0 이상 지원 · GitHub Releases에서 최신 버전을 불러옵니다
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <h2 class="section-title">실제 앱 화면 미리보기</h2>
+      <p class="section-desc">화면을 누르면 크게 확대해서 자세히 볼 수 있습니다.</p>
+      <p class="swipe-hint">← 좌우로 밀어서 다른 화면을 확인하세요 →</p>
+      <div class="shots-grid">
+        <article class="shot-card">
+          <div class="shot-frame" data-shot="0" role="button" tabindex="0" aria-label="리플로우 뷰 스크린샷 확대">
+            <img src="assets/screenshot-reflow.jpg" alt="글숨 리플로우 뷰 실시간 하이라이트 낭독 화면" loading="lazy" />
+            <span class="shot-zoom-hint">확대</span>
+          </div>
+          <div class="shot-caption">
+            <span class="card-tag">리플로우 뷰</span>
+            <h3>실시간 하이라이트 낭독</h3>
+            <p>읽는 문장을 노란색으로 따라가며, 영문 초록과 본문을 자연스럽게 이어 듣습니다.</p>
+          </div>
+        </article>
+        <article class="shot-card">
+          <div class="shot-frame" data-shot="1" role="button" tabindex="0" aria-label="원본 페이지 뷰 스크린샷 확대">
+            <img src="assets/screenshot-original.jpg" alt="글숨 원본 페이지 뷰 및 각주 확인 화면" loading="lazy" />
+            <span class="shot-zoom-hint">확대</span>
+          </div>
+          <div class="shot-caption">
+            <span class="card-tag">원본 페이지</span>
+            <h3>논문 원본 뷰 &amp; 각주 확인</h3>
+            <p>학술 논문 원본 레이아웃과 하단 각주를 그대로 보며 확대·탐색하고 원하는 위치부터 바로 재생합니다.</p>
+          </div>
+        </article>
+        <article class="shot-card">
+          <div class="shot-frame" data-shot="2" role="button" tabindex="0" aria-label="재생 및 화면 설정 스크린샷 확대">
+            <img src="assets/screenshot-playback.jpg" alt="글숨 재생 속도, 음높이, 테마 설정 화면" loading="lazy" />
+            <span class="shot-zoom-hint">확대</span>
+          </div>
+          <div class="shot-caption">
+            <span class="card-tag">재생 · 화면</span>
+            <h3>배속 · 음높이 · 3종 테마</h3>
+            <p>0.8x~2.5x 배속 프리셋, 앱 내 음량·음높이(톤) 조절과 라이트·페이퍼·다크 테마를 지원합니다.</p>
+          </div>
+        </article>
+        <article class="shot-card">
+          <div class="shot-frame" data-shot="3" role="button" tabindex="0" aria-label="필터 및 사전 설정 스크린샷 확대">
+            <img src="assets/screenshot-filter.jpg" alt="글숨 표·수식 스마트 스킵 및 한·영 논문 필터 화면" loading="lazy" />
+            <span class="shot-zoom-hint">확대</span>
+          </div>
+          <div class="shot-caption">
+            <span class="card-tag">필터 · 사전</span>
+            <h3>학술 논문 원클릭 필터</h3>
+            <p>표·수식 스마트 스킵(캡션만 읽기), 한자·영어 병기 생략, 본문 내주 인용 건너뛰기를 간편하게 설정합니다.</p>
+          </div>
+        </article>
       </div>
     </section>
 
@@ -364,6 +584,13 @@
           <h3>오프라인 캐싱 · 인앱 업데이트</h3>
           <p>문서 전체 음성을 미리 캐싱하거나 MP3로 내보낼 수 있으며, 새 버전이 나오면 앱 안에서 바로 업데이트합니다.</p>
         </article>
+      </div>
+      <div class="voice-banner">
+        <div>
+          <h3>어떤 목소리(성우)로 들을 수 있나요?</h3>
+          <p>인터넷 없이 듣는 Supertonic 2부터 바로 쓰는 Edge 음성까지, 전체 성우 목록과 특징을 한눈에 비교해 보세요.</p>
+        </div>
+        <a class="btn-secondary" href="voices.html">지원 성우 · 목소리 가이드 보기 →</a>
       </div>
     </section>
 
@@ -407,7 +634,57 @@
     </footer>
   </main>
 
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="스크린샷 확대 보기">
+    <div class="lightbox-inner">
+      <button class="lb-close" id="lb-close" aria-label="닫기">✕</button>
+      <button class="lb-btn lb-prev" id="lb-prev" aria-label="이전 화면">‹</button>
+      <img id="lb-img" src="" alt="" />
+      <button class="lb-btn lb-next" id="lb-next" aria-label="다음 화면">›</button>
+      <div class="lightbox-caption" id="lb-caption"></div>
+    </div>
+  </div>
+
   <script>
+    (function initLightbox() {
+      const shots = [
+        { src: "assets/screenshot-reflow.jpg", title: "리플로우 뷰 · 실시간 하이라이트 낭독" },
+        { src: "assets/screenshot-original.jpg", title: "원본 페이지 · 논문 원본 뷰 & 각주 확인" },
+        { src: "assets/screenshot-playback.jpg", title: "재생 · 화면 · 배속 · 음높이 · 3종 테마" },
+        { src: "assets/screenshot-filter.jpg", title: "필터 · 사전 · 학술 논문 원클릭 필터" }
+      ];
+      const box = document.getElementById("lightbox");
+      const img = document.getElementById("lb-img");
+      const cap = document.getElementById("lb-caption");
+      let idx = 0;
+
+      function show(i) {
+        idx = (i + shots.length) % shots.length;
+        img.src = shots[idx].src;
+        img.alt = shots[idx].title;
+        cap.textContent = (idx + 1) + " / " + shots.length + " · " + shots[idx].title;
+        box.classList.add("open");
+      }
+      function close() { box.classList.remove("open"); }
+
+      document.querySelectorAll(".shot-frame").forEach(el => {
+        const i = Number(el.dataset.shot || 0);
+        el.addEventListener("click", () => show(i));
+        el.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(i); }
+        });
+      });
+      document.getElementById("lb-close").addEventListener("click", close);
+      document.getElementById("lb-prev").addEventListener("click", () => show(idx - 1));
+      document.getElementById("lb-next").addEventListener("click", () => show(idx + 1));
+      box.addEventListener("click", e => { if (e.target === box) close(); });
+      document.addEventListener("keydown", e => {
+        if (!box.classList.contains("open")) return;
+        if (e.key === "Escape") close();
+        if (e.key === "ArrowLeft") show(idx - 1);
+        if (e.key === "ArrowRight") show(idx + 1);
+      });
+    })();
+
     (async function loadLatestRelease() {
       const badge = document.getElementById("version-badge");
       const btn = document.getElementById("download-btn");

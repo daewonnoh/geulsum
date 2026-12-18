@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>지원 성우 · 목소리 가이드 · 글숨 (Geulsum)</title>
+  <meta name="description" content="글숨(Geulsum)에서 사용할 수 있는 목소리 엔진과 한국어·영어 성우 목록, 음질 및 온·오프라인 특징을 한눈에 비교해 보세요." />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <style>
+    :root {
+      --bg: #f6f1e7;
+      --surface: #fffdf9;
+      --surface-2: #efe7d8;
+      --ink: #1e2433;
+      --muted: #5a6275;
+      --accent: #3730a3;
+      --accent-2: #4f46e5;
+      --border: #e2d8c5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1025;
+        --surface: #151a36;
+        --surface-2: #1d2447;
+        --ink: #eef2ff;
+        --muted: #a5b4fc;
+        --accent: #818cf8;
+        --accent-2: #6366f1;
+        --border: #28315e;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+    header { padding: 20px 0; border-bottom: 1px solid var(--border); }
+    .nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; color: var(--ink); text-decoration: none; }
+    .brand-icon { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; border: 1px solid var(--border); }
+    .nav-links { display: flex; gap: 16px; font-size: 0.9rem; flex-wrap: wrap; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-weight: 600; }
+    .nav-links a:hover, .nav-links a.active { color: var(--accent); }
+
+    .page-hero { padding: 42px 0 26px; }
+    .badge {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--accent); font-size: 0.8rem; font-weight: 700; margin-bottom: 12px;
+    }
+    .page-hero h1 { font-size: clamp(1.7rem, 4vw, 2.35rem); font-weight: 800; margin-bottom: 10px; }
+    .page-hero p { color: var(--muted); max-width: 700px; font-size: 0.98rem; }
+
+    section { padding: 24px 0; }
+    .section-title { font-size: 1.3rem; font-weight: 800; margin-bottom: 6px; }
+    .section-desc { color: var(--muted); font-size: 0.92rem; margin-bottom: 18px; }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 680px; font-size: 0.9rem; }
+    th, td { padding: 13px 14px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 700; font-size: 0.84rem; color: var(--ink); white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 700; background: var(--surface-2); color: var(--accent);
+      white-space: nowrap;
+    }
+    .pill.offline { background: rgba(16, 185, 129, 0.14); color: #059669; }
+    @media (prefers-color-scheme: dark) {
+      .pill.offline { color: #34d399; }
+    }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px; }
+    .card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+    .card p { font-size: 0.88rem; color: var(--muted); }
+
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+    .filter-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-btn {
+      padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink); font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    }
+    .filter-btn.active { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
+
+    .steps-box { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 22px; }
+    .steps-list { list-style: none; display: grid; gap: 12px; margin-top: 10px; }
+    .steps-list li { display: flex; gap: 12px; align-items: flex-start; font-size: 0.92rem; }
+    .step-num {
+      flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent-2); color: #fff; font-weight: 700; font-size: 0.8rem;
+      display: flex; align-items: center; justify-content: center; margin-top: 2px;
+    }
+    .note-box {
+      margin-top: 14px; padding: 13px 15px; border-radius: 12px;
+      background: var(--surface-2); font-size: 0.87rem;
+    }
+
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+    .btn-primary {
+      display: inline-flex; align-items: center; padding: 12px 22px; border-radius: 12px;
+      background: var(--accent-2); color: #fff; font-weight: 700; text-decoration: none; font-size: 0.94rem;
+    }
+    .btn-secondary {
+      display: inline-flex; align-items: center; padding: 12px 18px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--ink);
+      font-weight: 600; text-decoration: none; font-size: 0.94rem;
+    }
+
+    footer {
+      margin-top: 32px; padding: 26px 0 40px; border-top: 1px solid var(--border);
+      font-size: 0.88rem; color: var(--muted); display: flex; flex-wrap: wrap;
+      justify-content: space-between; gap: 12px;
+    }
+    footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="index.html" class="brand">
+        <img src="assets/icon.png" alt="글숨 앱 아이콘" class="brand-icon" />
+        <span>글숨</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">홈</a>
+        <a href="index.html#screenshots">화면 미리보기</a>
+        <a href="voices.html" class="active">성우 가이드</a>
+        <a href="index.html#install">설치 안내</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-hero">
+      <span class="badge">목소리 · 성우 안내</span>
+      <h1>글숨에서 쓸 수 있는 목소리 한눈에 보기</h1>
+      <p>
+        설치 직후 바로 듣는 기본 음성부터, 인터넷 없이 비행기에서도 초고음질로 듣는 오프라인 음성까지
+        사용 환경에 맞춰 원하는 성우를 자유롭게 고를 수 있습니다.
+      </p>
+    </div>
+
+    <section>
+      <h2 class="section-title">1. 목소리 엔진 한눈에 비교하기</h2>
+      <p class="section-desc">음질, 인터넷 필요 여부, 준비 방법만 보고 나에게 맞는 엔진을 골라 보세요.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>목소리 엔진</th>
+              <th>추천</th>
+              <th>인터넷 필요</th>
+              <th>음질 (자연스러움)</th>
+              <th>준비 방법 · 비용</th>
+              <th>성우 수</th>
+              <th>한 줄 추천</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Microsoft Edge 음성</strong></td>
+              <td><span class="pill">기본 추천</span></td>
+              <td>인터넷 필요<br><small>(들은 문장은 저장됨)</small></td>
+              <td>★★★★☆<br><small>자연스러움</small></td>
+              <td><strong>설치 직후 바로 사용</strong><br><small>완전 무료 · 가입 없음</small></td>
+              <td>한국어 3명<br>영어 4명</td>
+              <td>처음 쓰는 분께 가장 편하고 자연스러운 기본 음성</td>
+            </tr>
+            <tr>
+              <td><strong>Supertonic 2</strong></td>
+              <td><span class="pill offline">오프라인 추천</span></td>
+              <td><strong>인터넷 불필요</strong><br><small>100% 오프라인</small></td>
+              <td>★★★★★<br><small>매우 자연스러움</small></td>
+              <td><strong>앱 안에서 1회 다운로드</strong><br><small>약 251MB · 완전 무료</small></td>
+              <td>한·영 겸용<br>10명</td>
+              <td>지하철·비행기에서도 데이터 걱정 없이 최고 음질로 듣기</td>
+            </tr>
+            <tr>
+              <td><strong>기기 내장 음성</strong><br><small>(삼성 · Google)</small></td>
+              <td>기본</td>
+              <td><strong>인터넷 불필요</strong><br><small>오프라인</small></td>
+              <td>★★★☆☆<br><small>무난한 기본 음질</small></td>
+              <td><strong>설치 직후 바로 사용</strong><br><small>추가 다운로드 없음 · 무료</small></td>
+              <td>기기에 설치된<br>성우 전체</td>
+              <td>배터리·데이터를 아끼고 가장 가볍게 들을 때</td>
+            </tr>
+            <tr>
+              <td><strong>Azure AI 음성</strong></td>
+              <td>선택</td>
+              <td>인터넷 필요</td>
+              <td>★★★★☆<br><small>자연스러움</small></td>
+              <td>무료 키 1회 입력<br><small>매월 50만 자 무료</small></td>
+              <td>한국어 9명<br>영어 4명</td>
+              <td>지민·봉진·서현 등 가장 다양한 한국어 목소리를 쓰고 싶을 때</td>
+            </tr>
+            <tr>
+              <td><strong>Google Cloud 음성</strong></td>
+              <td>선택</td>
+              <td>인터넷 필요</td>
+              <td>★★★★☆<br><small>자연스러움</small></td>
+              <td>무료 키 1회 입력<br><small>매월 최대 500만 자 무료</small></td>
+              <td>한국어 7명<br>영어 4명</td>
+              <td>아주 많은 논문을 넉넉한 무료 한도로 듣고 싶을 때</td>
+            </tr>
+            <tr>
+              <td><strong>직접 연결 서버</strong><br><small>(고급 사용자용)</small></td>
+              <td>고급</td>
+              <td>Wi-Fi / 개인 서버</td>
+              <td>사용자 선택</td>
+              <td>개인 PC·서버 주소 입력</td>
+              <td>서버 설정 성우</td>
+              <td>직접 설치한 AI 음성 서버를 연결해 쓰고 싶은 분</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="section-title">2. 나에게 맞는 목소리 3초 고르기</h2>
+      <div class="grid-3">
+        <article class="card">
+          <span class="pill">입문 · 바로 듣기</span>
+          <h3>설치하고 바로 듣고 싶어요</h3>
+          <p><strong>Microsoft Edge 음성</strong>을 그대로 쓰세요. 한국어 <strong>현수 다국어</strong>(또는 <strong>선희</strong>)와 영어 <strong>Aria</strong> 조합이 논문 읽기에 가장 무난합니다.</p>
+        </article>
+        <article class="card">
+          <span class="pill offline">데이터 절약 · 비행기</span>
+          <h3>인터넷 없이 최고 음질로 듣고 싶어요</h3>
+          <p><strong>Supertonic 2</strong>를 Wi-Fi에서 한 번만 내려받으세요(약 251MB). 이후로는 인터넷 없이도 <strong>F2</strong>·<strong>M5</strong> 등 10명 성우를 무제한 쓸 수 있습니다.</p>
+        </article>
+        <article class="card">
+          <span class="pill">다양한 음색</span>
+          <h3>여러 한국어 성우를 바꿔 듣고 싶어요</h3>
+          <p><strong>Azure AI 음성</strong>(한국어 9명)이나 <strong>Supertonic 2</strong>(10명)를 추천합니다. 뉴스 톤부터 차분한 낭독 톤까지 골라 들을 수 있습니다.</p>
+        </article>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="section-title">3. 전체 성우 목록 및 목소리 특징</h2>
+      <p class="section-desc">엔진이나 언어를 눌러 원하는 성우만 골라 볼 수 있습니다.</p>
+
+      <div class="filter-bar">
+        <div class="filter-group" id="engine-filters">
+          <button class="filter-btn active" data-engine="all">전체 엔진</button>
+          <button class="filter-btn" data-engine="edge">Edge 음성</button>
+          <button class="filter-btn" data-engine="supertonic">Supertonic 2</button>
+          <button class="filter-btn" data-engine="azure">Azure AI</button>
+          <button class="filter-btn" data-engine="google">Google Cloud</button>
+        </div>
+        <div class="filter-group" id="lang-filters">
+          <button class="filter-btn active" data-lang="all">전체 언어</button>
+          <button class="filter-btn" data-lang="ko">한국어</button>
+          <button class="filter-btn" data-lang="en">영어</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="voice-table">
+          <thead>
+            <tr>
+              <th>엔진</th>
+              <th>언어</th>
+              <th>성우 이름</th>
+              <th>성별</th>
+              <th>목소리 느낌 · 특징</th>
+              <th>인터넷</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Edge -->
+            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>선희 (SunHi)</strong></td><td>여성</td><td>명확하고 차분한 톤 · 긴 논문 청취에 편안함</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>인준 (InJoon)</strong></td><td>남성</td><td>자연스럽고 친근한 톤 · 균형 잡힌 낭독</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>현수 다국어 (Hyunsu)</strong></td><td>남성</td><td>한글과 영어 단어가 섞인 논문에 가장 자연스러움</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Aria</strong></td><td>여성</td><td>명확한 학술 톤 · 영문 초록과 인용문 낭독 추천</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Andrew</strong></td><td>남성</td><td>다국어 지원 · 안정적이고 차분한 발음</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Jenny</strong></td><td>여성</td><td>자연스럽고 부드러운 톤</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Guy</strong></td><td>남성</td><td>차분한 낭독 톤</td><td>필요</td></tr>
+
+            <!-- Supertonic 2 -->
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>F1</strong></td><td>여성</td><td>차분한 기본 톤 · 오래 들어도 부담 없음</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>F2</strong></td><td>여성</td><td>명확한 낭독 톤 · 또렷한 논문 전달력</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>F3</strong></td><td>여성</td><td>따뜻한 톤 · 인문·문학 텍스트에 잘 어울림</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>F4</strong></td><td>여성</td><td>또렷한 발음 · 빠른 배속에서도 선명함</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>F5</strong></td><td>여성</td><td>부드러운 톤 · 취침 전 청취에 적합</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>M1</strong></td><td>남성</td><td>안정적인 중저음</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>M2</strong></td><td>남성</td><td>아나운서 톤 · 깔끔한 전달</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>M3</strong></td><td>남성</td><td>친근한 톤</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>M4</strong></td><td>남성</td><td>차분한 톤</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 2</td><td>한·영 겸용</td><td><strong>M5</strong></td><td>남성</td><td>학술·낭독 톤 · 논문 청취에 최적화</td><td><strong>불필요</strong></td></tr>
+
+            <!-- Azure AI -->
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>선희 · 인준 · 현수</strong></td><td>여/남</td><td>Edge와 동일한 고음질 3성우 (월 50만 자 무료 키 연동)</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>지민 (JiMin)</strong></td><td>여성</td><td>부드러운 톤</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>봉진 (BongJin)</strong></td><td>남성</td><td>안정감 있는 중저음</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>국민 (GookMin)</strong></td><td>남성</td><td>또렷한 발음</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>서현 (SeoHyeon)</strong></td><td>여성</td><td>맑고 경쾌한 톤</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>순복 (SoonBok)</strong></td><td>여성</td><td>따뜻하고 편안한 톤</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>유진 (YuJin)</strong></td><td>여성</td><td>자연스러운 대화·낭독 톤</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="en"><td>Azure AI</td><td>영어</td><td><strong>Aria · Andrew · Jenny · Guy</strong></td><td>여/남</td><td>자연스러운 영어 4성우 (학술·방송 톤)</td><td>필요</td></tr>
+
+            <!-- Google Cloud -->
+            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>Neural2 A / B</strong></td><td>여성</td><td>A: 차분한 톤 · B: 밝은 톤 (월 100만 자 무료)</td><td>필요</td></tr>
+            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>Neural2 C</strong></td><td>남성</td><td>아나운서처럼 정돈된 톤 (월 100만 자 무료)</td><td>필요</td></tr>
+            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>WaveNet A~D</strong></td><td>여2/남2</td><td>월 400만 자 무료 · 대량 논문 다독에 유리</td><td>필요</td></tr>
+            <tr data-engine="google" data-lang="en"><td>Google Cloud</td><td>영어</td><td><strong>Neural2 F/D · WaveNet F/D</strong></td><td>여/남</td><td>미국식 영어 4성우</td><td>필요</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="section-title">4. 앱에서 성우 바꾸는 방법</h2>
+      <div class="steps-box">
+        <ol class="steps-list">
+          <li><span class="step-num">1</span><div>논문 읽기 화면 하단의 <strong>설정 버튼</strong>을 누릅니다.</div></li>
+          <li><span class="step-num">2</span><div>상단 탭에서 <strong>「음성 · 성우」</strong>를 선택합니다.</div></li>
+          <li><span class="step-num">3</span><div>원하는 <strong>음성 엔진</strong>을 고른 뒤(Supertonic 2는 Wi-Fi에서 1회 다운로드), 한국어·영어 성우를 선택하고 <strong>미리 듣기</strong>로 확인합니다.</div></li>
+        </ol>
+        <div class="note-box">
+          <strong>안심 안내:</strong> 입력한 무료 키와 다운로드한 오프라인 음성은 모두 <strong>사용자 스마트폰 안에만 저장</strong>되며 외부로 공유되지 않습니다.
+        </div>
+      </div>
+
+      <div class="cta-row">
+        <a class="btn-primary" href="index.html#install">최신 APK 설치하러 가기</a>
+        <a class="btn-secondary" href="index.html">← 글숨 메인으로 돌아가기</a>
+      </div>
+    </section>
+
+    <footer>
+      <div><strong>글숨 · 논문을 소리내 읽습니다.</strong> · 제작 성균관대학교 국어국문학과 노대원 교수</div>
+      <div><a href="mailto:novum@skku.edu">novum@skku.edu</a> · <a href="index.html">홈으로</a></div>
+    </footer>
+  </main>
+
+  <script>
+    (function initVoiceFilters() {
+      let currentEngine = "all";
+      let currentLang = "all";
+      const rows = document.querySelectorAll("#voice-table tbody tr");
+
+      function applyFilters() {
+        rows.forEach(row => {
+          const eng = row.dataset.engine || "";
+          const langs = (row.dataset.lang || "").split(" ");
+          const matchEng = currentEngine === "all" || eng === currentEngine;
+          const matchLang = currentLang === "all" || langs.includes(currentLang);
+          row.style.display = (matchEng && matchLang) ? "" : "none";
+        });
+      }
+
+      document.querySelectorAll("#engine-filters .filter-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#engine-filters .filter-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          currentEngine = btn.dataset.engine;
+          applyFilters();
+        });
+      });
+
+      document.querySelectorAll("#lang-filters .filter-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#lang-filters .filter-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          currentLang = btn.dataset.lang;
+          applyFilters();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
