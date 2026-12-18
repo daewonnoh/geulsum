@@ -35,6 +35,7 @@ import com.myreader.app.tts.AudioExporter
 import com.myreader.app.tts.MyReaderTtsManager
 import com.myreader.app.tts.PlaybackState
 import com.myreader.app.tts.ReaderMediaBridge
+import com.myreader.app.tts.SupertonicModelState
 import com.myreader.app.update.AppUpdateInfo
 import com.myreader.app.update.AppUpdateManager
 import com.myreader.app.update.UpdateCheckResult
@@ -130,6 +131,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     val playbackState: StateFlow<PlaybackState> = ttsManager.state
+    val supertonicModelState: StateFlow<SupertonicModelState> = ttsManager.supertonicModelState
+
+    fun downloadSupertonicModels() = ttsManager.startSupertonicDownload()
+    fun cancelSupertonicDownload() = ttsManager.cancelSupertonicDownload()
+    fun deleteSupertonicModels() = ttsManager.deleteSupertonicModels()
 
     val currentAnnotations: StateFlow<List<AnnotationItem>> = _readerState
         .map { it.openDocument?.id }

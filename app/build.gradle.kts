@@ -33,8 +33,8 @@ android {
         applicationId = "io.github.daewonnoh.geulsum"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.0.0"
+        versionCode = 12
+        versionName = "0.9.11"
 
         buildConfigField("String", "GITHUB_OWNER", "\"daewonnoh\"")
         buildConfigField("String", "GITHUB_REPO", "\"geulsum\"")
@@ -128,6 +128,7 @@ dependencies {
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 

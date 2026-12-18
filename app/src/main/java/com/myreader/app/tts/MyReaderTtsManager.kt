@@ -60,9 +60,14 @@ class MyReaderTtsManager(
     private val systemEnginesCache = mutableListOf<TtsEngineInfo>()
 
     private val edgeClient = EdgeNeuralTtsClient(context.filesDir)
+    private val cloudAndCustomClient = CloudAndCustomTtsClient(context.filesDir)
+    private val supertonicModelManager = SupertonicModelManager(context.filesDir)
+    private val supertonicClient = SupertonicOnnxTtsClient(supertonicModelManager, context.filesDir)
+    val supertonicModelState: StateFlow<SupertonicModelState> = supertonicModelManager.state
     private val edgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var edgePlayJob: Job? = null
     private var edgePrefetchJob: Job? = null
+    private var supertonicDownloadJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var edgeMediaPlayer: MediaPlayer? = null
 
@@ -151,7 +156,7 @@ class MyReaderTtsManager(
 
     fun playFrom(index: Int) {
         if (segments.isEmpty()) return
-        if (!_state.value.isReady || (!isEdgeEngineSelected() && tts == null)) {
+        if (!_state.value.isReady || (!isFileBasedEngineSelected() && tts == null)) {
             _state.update { it.copy(statusMessage = "음성 엔진을 준비 중입니다. 잠시 후 다시 눌러주세요.") }
             return
         }
@@ -235,7 +240,7 @@ class MyReaderTtsManager(
         stopEdgePlayback()
         runCatching { tts?.stop() }
 
-        if (isEdgeEngineSelected()) {
+        if (isFileBasedEngineSelected()) {
             _state.update {
                 it.copy(
                     isPlaying = false,
@@ -244,10 +249,10 @@ class MyReaderTtsManager(
                     statusMessage = null
                 )
             }
-            val voiceName = resolveEdgeVoiceName(language)
+            val voiceName = resolveFileEngineVoiceName(language)
             val (rate, pitch) = resolveAudioParams(isFootnote = true)
             edgePlayJob = edgeScope.launch {
-                val res = edgeClient.synthesizeToFile(spokenText, voiceName, rate, pitch)
+                val res = synthesizeWithActiveFileEngine(spokenText, voiceName, language, rate, pitch)
                 if (nonce != utteranceNonce) return@launch
                 res.onSuccess { file ->
                     playMp3File(file, onCompleted = {
@@ -259,7 +264,7 @@ class MyReaderTtsManager(
                     _state.update {
                         it.copy(
                             activeFootnote = null,
-                            statusMessage = "Edge 음성 연결 실패: ${err.message ?: "네트워크를 확인해 주세요."}"
+                            statusMessage = "음성 합성 실패: ${err.message ?: "설정을 확인해 주세요."}"
                         )
                     }
                 }
@@ -299,19 +304,19 @@ class MyReaderTtsManager(
             "Hello. This is a preview of the English voice for reading academic papers."
         }
 
-        if (isEdgeEngineSelected()) {
+        if (isFileBasedEngineSelected()) {
             stopEdgePlayback()
             val rate = currentSettings.speechRate.coerceIn(0.5f, 3.0f)
             val pitch = currentSettings.pitch.coerceIn(0.6f, 1.5f)
             edgePlayJob = edgeScope.launch {
-                val res = edgeClient.synthesizeToFile(sampleText, option.name, rate, pitch)
+                val res = synthesizeWithActiveFileEngine(sampleText, option.name, option.language, rate, pitch)
                 if (nonce != utteranceNonce) return@launch
                 res.onSuccess { file ->
                     playMp3File(file, onCompleted = {}, onError = { msg ->
                         _state.update { it.copy(statusMessage = msg) }
                     })
-                }.onFailure {
-                    _state.update { it.copy(statusMessage = "Edge 음성 미리듣기 실패: 인터넷 연결을 확인해 주세요.") }
+                }.onFailure { err ->
+                    _state.update { it.copy(statusMessage = "성우 미리듣기 실패: ${err.message ?: "설정을 확인해 주세요."}") }
                 }
             }
             return
@@ -414,11 +419,35 @@ class MyReaderTtsManager(
         return Triple(voice, rate, pitch)
     }
 
+    fun startSupertonicDownload() {
+        supertonicDownloadJob?.cancel()
+        supertonicDownloadJob = edgeScope.launch {
+            supertonicModelManager.downloadAllModels()
+        }
+    }
+
+    fun cancelSupertonicDownload() {
+        supertonicDownloadJob?.cancel()
+        supertonicDownloadJob = null
+        supertonicModelManager.refreshState()
+    }
+
+    fun deleteSupertonicModels() {
+        supertonicDownloadJob?.cancel()
+        supertonicDownloadJob = null
+        supertonicClient.release()
+        edgeScope.launch {
+            supertonicModelManager.deleteAllModels()
+        }
+    }
+
     fun shutdown() {
         sleepTimerJob?.cancel()
+        supertonicDownloadJob?.cancel()
         playingFlag = false
         utteranceNonce++
         stopEdgePlayback()
+        supertonicClient.release()
         edgeScope.cancel()
         runCatching {
             tts?.stop()
@@ -439,15 +468,16 @@ class MyReaderTtsManager(
             refreshSystemEnginesFromPackageManager()
         }
 
-        if (enginePackage == EdgeNeuralTtsClient.ENGINE_PACKAGE) {
+        if (isFileBasedEnginePackage(enginePackage)) {
             val allEngines = buildCombinedEngineList(systemEnginesCache)
+            val (koVoices, enVoices) = voicesForFileEngine(enginePackage!!)
             _state.update {
                 it.copy(
                     isReady = true,
-                    activeEnginePackage = EdgeNeuralTtsClient.ENGINE_PACKAGE,
+                    activeEnginePackage = enginePackage,
                     availableEngines = allEngines,
-                    koreanVoices = EdgeNeuralTtsClient.KOREAN_VOICES,
-                    englishVoices = EdgeNeuralTtsClient.ENGLISH_VOICES,
+                    koreanVoices = koVoices,
+                    englishVoices = enVoices,
                     statusMessage = null
                 )
             }
@@ -603,7 +633,7 @@ class MyReaderTtsManager(
             SpeechLanguage.KOREAN
         }
 
-        if (isEdgeEngineSelected()) {
+        if (isFileBasedEngineSelected()) {
             speakEdgeSegment(index, seg, targetLang, nonce)
             return
         }
@@ -638,22 +668,22 @@ class MyReaderTtsManager(
         }
         onProgressChanged(index, segments.size)
 
-        val voiceName = resolveEdgeVoiceName(targetLang)
+        val voiceName = resolveFileEngineVoiceName(targetLang)
         val (rate, pitch) = resolveAudioParams(isFootnote = seg.isFootnote)
         val textToSpeak = seg.spokenText.take(2800)
 
         edgePlayJob = edgeScope.launch {
-            val res = edgeClient.synthesizeToFile(textToSpeak, voiceName, rate, pitch)
+            val res = synthesizeWithActiveFileEngine(textToSpeak, voiceName, targetLang, rate, pitch)
             if (nonce != utteranceNonce || !playingFlag) return@launch
             res.onSuccess { file ->
-                // 현재 문장 재생이 시작된 직후에 다음 문장 1개를 미리 받아 동시 WebSocket 충돌 방지
+                // 현재 문장 재생이 시작된 직후에 다음 문장 1개를 미리 받아 동시 요청 충돌 방지
                 segments.getOrNull(index + 1)?.let { nextSeg ->
                     val nextLang = if (currentSettings.autoSwitchLanguage) nextSeg.language else SpeechLanguage.KOREAN
-                    val nextVoice = resolveEdgeVoiceName(nextLang)
+                    val nextVoice = resolveFileEngineVoiceName(nextLang)
                     val (nextRate, nextPitch) = resolveAudioParams(isFootnote = nextSeg.isFootnote)
                     edgePrefetchJob?.cancel()
                     edgePrefetchJob = edgeScope.launch {
-                        edgeClient.synthesizeToFile(nextSeg.spokenText.take(2800), nextVoice, nextRate, nextPitch)
+                        synthesizeWithActiveFileEngine(nextSeg.spokenText.take(2800), nextVoice, nextLang, nextRate, nextPitch)
                     }
                 }
                 playMp3File(
@@ -706,13 +736,18 @@ class MyReaderTtsManager(
                         }
                     }
                 )
-            }.onFailure {
+            }.onFailure { err ->
                 playingFlag = false
+                val msg = if (currentSettings.enginePackage == EdgeNeuralTtsClient.ENGINE_PACKAGE) {
+                    "Edge Neural 연결 실패 (오프라인이거나 일시적 오류). 삼성/Google TTS로 전환 가능합니다."
+                } else {
+                    err.message ?: "음성 합성에 실패했습니다. 설정창에서 엔진 설정을 확인해 주세요."
+                }
                 _state.update {
                     it.copy(
                         isPlaying = false,
                         isPaused = true,
-                        statusMessage = "Edge Neural 연결 실패 (오프라인이거나 일시적 오류). 삼성/Google TTS로 전환 가능합니다."
+                        statusMessage = msg
                     )
                 }
             }
@@ -766,19 +801,65 @@ class MyReaderTtsManager(
         edgeMediaPlayer = null
     }
 
-    private fun isEdgeEngineSelected(): Boolean {
-        return currentSettings.enginePackage == EdgeNeuralTtsClient.ENGINE_PACKAGE
+    private fun isFileBasedEnginePackage(pkg: String?): Boolean {
+        return pkg == EdgeNeuralTtsClient.ENGINE_PACKAGE ||
+            pkg == SupertonicOnnxTtsClient.ENGINE_PACKAGE ||
+            CloudAndCustomTtsClient.isCloudOrCustomEngine(pkg)
+    }
+
+    private fun isFileBasedEngineSelected(): Boolean {
+        return isFileBasedEnginePackage(currentSettings.enginePackage)
+    }
+
+    private fun voicesForFileEngine(pkg: String): Pair<List<VoiceOption>, List<VoiceOption>> {
+        return when (pkg) {
+            EdgeNeuralTtsClient.ENGINE_PACKAGE -> EdgeNeuralTtsClient.KOREAN_VOICES to EdgeNeuralTtsClient.ENGLISH_VOICES
+            CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> CloudAndCustomTtsClient.GOOGLE_KOREAN_VOICES to CloudAndCustomTtsClient.GOOGLE_ENGLISH_VOICES
+            CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> CloudAndCustomTtsClient.AZURE_KOREAN_VOICES to CloudAndCustomTtsClient.AZURE_ENGLISH_VOICES
+            CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> CloudAndCustomTtsClient.CUSTOM_KOREAN_VOICES to CloudAndCustomTtsClient.CUSTOM_ENGLISH_VOICES
+            SupertonicOnnxTtsClient.ENGINE_PACKAGE -> SupertonicOnnxTtsClient.KOREAN_VOICES to SupertonicOnnxTtsClient.ENGLISH_VOICES
+            else -> EdgeNeuralTtsClient.KOREAN_VOICES to EdgeNeuralTtsClient.ENGLISH_VOICES
+        }
+    }
+
+    private fun resolveFileEngineVoiceName(language: SpeechLanguage): String {
+        val pkg = currentSettings.enginePackage ?: EdgeNeuralTtsClient.ENGINE_PACKAGE
+        val (koVoices, enVoices) = voicesForFileEngine(pkg)
+        return when (language) {
+            SpeechLanguage.KOREAN -> currentSettings.koreanVoiceName
+                ?.takeIf { name -> koVoices.any { it.name == name } }
+                ?: koVoices.first().name
+            SpeechLanguage.ENGLISH -> currentSettings.englishVoiceName
+                ?.takeIf { name -> enVoices.any { it.name == name } }
+                ?: enVoices.first().name
+        }
+    }
+
+    private suspend fun synthesizeWithActiveFileEngine(
+        text: String,
+        voiceName: String,
+        language: SpeechLanguage,
+        rate: Float,
+        pitch: Float
+    ): Result<File> {
+        val pkg = currentSettings.enginePackage ?: EdgeNeuralTtsClient.ENGINE_PACKAGE
+        return when (pkg) {
+            EdgeNeuralTtsClient.ENGINE_PACKAGE -> edgeClient.synthesizeToFile(text, voiceName, rate, pitch)
+            SupertonicOnnxTtsClient.ENGINE_PACKAGE -> supertonicClient.synthesizeToFile(text, voiceName, language, rate)
+            else -> cloudAndCustomClient.synthesizeToFile(
+                enginePackage = pkg,
+                text = text,
+                voiceName = voiceName,
+                language = language,
+                rate = rate,
+                pitch = pitch,
+                settings = currentSettings
+            )
+        }
     }
 
     private fun resolveEdgeVoiceName(language: SpeechLanguage): String {
-        return when (language) {
-            SpeechLanguage.KOREAN -> currentSettings.koreanVoiceName
-                ?.takeIf { name -> EdgeNeuralTtsClient.KOREAN_VOICES.any { it.name == name } }
-                ?: EdgeNeuralTtsClient.KOREAN_VOICES.first().name
-            SpeechLanguage.ENGLISH -> currentSettings.englishVoiceName
-                ?.takeIf { name -> EdgeNeuralTtsClient.ENGLISH_VOICES.any { it.name == name } }
-                ?: EdgeNeuralTtsClient.ENGLISH_VOICES.first().name
-        }
+        return resolveFileEngineVoiceName(language)
     }
 
     private fun resolveAudioParams(isFootnote: Boolean): Pair<Float, Float> {
@@ -937,7 +1018,30 @@ class MyReaderTtsManager(
             packageName = EdgeNeuralTtsClient.ENGINE_PACKAGE,
             label = EdgeNeuralTtsClient.ENGINE_LABEL
         )
-        return listOf(defaultSystem, edgeEngine) + systemEngines.distinctBy { it.packageName }
+        val supertonicEngine = TtsEngineInfo(
+            packageName = SupertonicOnnxTtsClient.ENGINE_PACKAGE,
+            label = SupertonicOnnxTtsClient.ENGINE_LABEL
+        )
+        val googleCloudEngine = TtsEngineInfo(
+            packageName = CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD,
+            label = CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD_LABEL
+        )
+        val azureSpeechEngine = TtsEngineInfo(
+            packageName = CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH,
+            label = CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH_LABEL
+        )
+        val customOpenAiEngine = TtsEngineInfo(
+            packageName = CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI,
+            label = CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI_LABEL
+        )
+        return listOf(
+            defaultSystem,
+            edgeEngine,
+            supertonicEngine,
+            googleCloudEngine,
+            azureSpeechEngine,
+            customOpenAiEngine
+        ) + systemEngines.distinctBy { it.packageName }
     }
 
     companion object {

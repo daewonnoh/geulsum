@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
             val cropMargins by vm.currentCropMargins.collectAsState()
             val voiceMemoState by vm.voiceMemoState.collectAsState()
             val updateState by vm.updateState.collectAsState()
+            val supertonicModelState by vm.supertonicModelState.collectAsState()
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
@@ -169,6 +170,7 @@ class MainActivity : ComponentActivity() {
                             fontSizeSp = fontSizeSp,
                             currentVersionName = vm.currentVersionName,
                             updateState = updateState,
+                            supertonicModelState = supertonicModelState,
                             onDismiss = { vm.setShowSettingsSheet(false) },
                             onUpdateTts = vm::updateTtsSettings,
                             onUpdateFilter = vm::updateFilterConfig,
@@ -177,7 +179,10 @@ class MainActivity : ComponentActivity() {
                             onSetFontSize = vm::setFontSizeSp,
                             onAddRule = { p, r -> vm.addPronunciationRule(p, r) },
                             onDeleteRule = vm::deletePronunciationRule,
-                            onCheckUpdate = { vm.checkForUpdates(manual = true) }
+                            onCheckUpdate = { vm.checkForUpdates(manual = true) },
+                            onDownloadSupertonic = vm::downloadSupertonicModels,
+                            onCancelSupertonicDownload = vm::cancelSupertonicDownload,
+                            onDeleteSupertonic = vm::deleteSupertonicModels
                         )
                     }
                 }

@@ -165,7 +165,14 @@ data class TtsSettings(
     val volume: Float = 1.0f,
     val footnoteMode: FootnoteMode = FootnoteMode.INLINE_READ,
     val announceFootnoteCue: Boolean = true,
-    val distinctFootnoteTone: Boolean = true
+    val distinctFootnoteTone: Boolean = true,
+    val googleCloudApiKey: String = "",
+    val azureSpeechKey: String = "",
+    val azureSpeechRegion: String = "koreacentral",
+    val customTtsBaseUrl: String = "",
+    val customTtsApiKey: String = "",
+    val customTtsModel: String = "tts-1",
+    val customTtsVoice: String = "alloy"
 )
 
 data class SpeechSegment(
