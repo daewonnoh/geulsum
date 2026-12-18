@@ -183,15 +183,21 @@ fun SettingsBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     SegmentedTabPill(
-                        title = "오디오 · 디자인",
+                        title = "재생 · 화면",
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         modifier = Modifier.weight(1f)
                     )
                     SegmentedTabPill(
-                        title = "필터 · 발음사전",
+                        title = "음성 · 성우",
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SegmentedTabPill(
+                        title = "필터 · 사전",
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -207,23 +213,26 @@ fun SettingsBottomSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 4.dp)
         ) {
-            if (selectedTab == 0) {
-                VoiceAndAudioTab(
-                    playbackState = playbackState,
+            when (selectedTab) {
+                0 -> PlaybackAndDisplayTab(
                     ttsSettings = ttsSettings,
-                    supertonicModelState = supertonicModelState,
                     themeMode = themeMode,
                     fontSizeSp = fontSizeSp,
                     onUpdateTts = onUpdateTts,
-                    onPreviewVoice = onPreviewVoice,
                     onSetTheme = onSetTheme,
-                    onSetFontSize = onSetFontSize,
+                    onSetFontSize = onSetFontSize
+                )
+                1 -> VoiceAndEngineTab(
+                    playbackState = playbackState,
+                    ttsSettings = ttsSettings,
+                    supertonicModelState = supertonicModelState,
+                    onUpdateTts = onUpdateTts,
+                    onPreviewVoice = onPreviewVoice,
                     onDownloadSupertonic = onDownloadSupertonic,
                     onCancelSupertonicDownload = onCancelSupertonicDownload,
                     onDeleteSupertonic = onDeleteSupertonic
                 )
-            } else {
-                SmartFilterTab(
+                else -> SmartFilterTab(
                     filterConfig = filterConfig,
                     pronunciationRules = pronunciationRules,
                     onUpdateFilter = onUpdateFilter,
@@ -342,19 +351,13 @@ private fun SettingsSectionCard(
 }
 
 @Composable
-private fun VoiceAndAudioTab(
-    playbackState: PlaybackState,
+private fun PlaybackAndDisplayTab(
     ttsSettings: TtsSettings,
-    supertonicModelState: SupertonicModelState,
     themeMode: ReaderThemeMode,
     fontSizeSp: Float,
     onUpdateTts: ((TtsSettings) -> TtsSettings) -> Unit,
-    onPreviewVoice: (VoiceOption) -> Unit,
     onSetTheme: (ReaderThemeMode) -> Unit,
-    onSetFontSize: (Float) -> Unit,
-    onDownloadSupertonic: () -> Unit,
-    onCancelSupertonicDownload: () -> Unit,
-    onDeleteSupertonic: () -> Unit
+    onSetFontSize: (Float) -> Unit
 ) {
     val palette = LocalReaderPalette.current
     val sliderColors = SliderDefaults.colors(
@@ -363,189 +366,629 @@ private fun VoiceAndAudioTab(
         inactiveTrackColor = palette.divider
     )
 
-    // 1. TTS 엔진 카드 (진입 장벽 낮은 순 + 별도 설정 다이얼로그)
-    var setupDialogEngine by remember { mutableStateOf<String?>(null) }
-    val activeEnginePkg = ttsSettings.enginePackage ?: playbackState.activeEnginePackage
-    var advancedExpanded by remember(activeEnginePkg) {
-        mutableStateOf(CloudAndCustomTtsClient.isCloudOrCustomEngine(activeEnginePkg))
-    }
-
+    // 1. 읽기 속도 · 음량 · 음높이 카드 (최상단)
     SettingsSectionCard(
-        title = "음성 엔진",
-        icon = Icons.Default.GraphicEq
+        title = "읽기 속도 & 오디오",
+        icon = Icons.Default.Speed,
+        badgeText = String.format(Locale.US, "%.2fx", ttsSettings.speechRate)
     ) {
-        if (playbackState.availableEngines.isEmpty()) {
-            Text("설치된 TTS 엔진 정보를 불러오는 중입니다.", fontSize = 12.sp, color = palette.mutedInk)
-        } else {
-            val basicEngines = playbackState.availableEngines.filter { eng ->
-                eng.packageName != SupertonicOnnxTtsClient.ENGINE_PACKAGE &&
-                    !CloudAndCustomTtsClient.isCloudOrCustomEngine(eng.packageName)
-            }
-            val supertonicEngine = playbackState.availableEngines.firstOrNull {
-                it.packageName == SupertonicOnnxTtsClient.ENGINE_PACKAGE
-            }
-            val advancedEngines = playbackState.availableEngines.filter {
-                CloudAndCustomTtsClient.isCloudOrCustomEngine(it.packageName)
-            }
+        Slider(
+            value = ttsSettings.speechRate,
+            onValueChange = { raw ->
+                val stepped = (raw * 20f).roundToInt() / 20f
+                onUpdateTts { it.copy(speechRate = stepped.coerceIn(0.5f, 3.0f)) }
+            },
+            valueRange = 0.5f..3.0f,
+            colors = sliderColors
+        )
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "기본 · 바로 듣기",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.mutedInk
-                )
-                for (engine in basicEngines) {
-                    val selected = activeEnginePkg == engine.packageName
-                    val isEdge = engine.packageName == EdgeNeuralTtsClient.ENGINE_PACKAGE
-                    val isGoogleSystem = engine.packageName == "com.google.android.tts"
-                    EngineSelectorRow(
-                        label = engine.label,
-                        isRecommended = isEdge,
-                        connectionTag = if (isEdge) "인터넷 필요" else "오프라인",
-                        isOnline = isEdge,
-                        qualityTag = when {
-                            isEdge -> "고음질 · 3성우"
-                            isGoogleSystem -> "표준 음질"
-                            else -> "기본 음질"
-                        },
-                        isHighQuality = isEdge,
-                        selected = selected,
-                        badgeText = null,
-                        badgePositive = false,
-                        showSettingsIcon = false,
-                        onSelect = {
-                            onUpdateTts {
-                                it.copy(
-                                    enginePackage = engine.packageName,
-                                    koreanVoiceName = null,
-                                    englishVoiceName = null
+        val presets = listOf(0.8f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            presets.chunked(3).forEach { rowItems ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    rowItems.forEach { preset ->
+                        val active = kotlin.math.abs(ttsSettings.speechRate - preset) < 0.03f
+                        Surface(
+                            onClick = { onUpdateTts { it.copy(speechRate = preset) } },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) palette.accent else palette.surface,
+                            border = BorderStroke(1.dp, if (active) palette.accent else palette.divider),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 7.dp)
+                            ) {
+                                Text(
+                                    text = "${preset}x",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (active) palette.onAccent else palette.ink
                                 )
                             }
-                        },
-                        onOpenSettings = {}
-                    )
-                }
-
-                if (supertonicEngine != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "오프라인 초고음질 · 1회 다운로드",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.mutedInk
-                    )
-                    val selected = activeEnginePkg == supertonicEngine.packageName
-                    val badge = when {
-                        supertonicModelState.isDownloading -> "${(supertonicModelState.progress * 100).toInt()}%"
-                        supertonicModelState.isInstalled -> "설치됨"
-                        else -> "설치 필요"
-                    }
-                    EngineSelectorRow(
-                        label = supertonicEngine.label,
-                        isRecommended = true,
-                        connectionTag = "오프라인",
-                        isOnline = false,
-                        qualityTag = "초고음질 · 10성우",
-                        isHighQuality = true,
-                        selected = selected,
-                        badgeText = badge,
-                        badgePositive = supertonicModelState.isInstalled,
-                        showSettingsIcon = true,
-                        onSelect = {
-                            if (supertonicModelState.isInstalled) {
-                                onUpdateTts {
-                                    it.copy(
-                                        enginePackage = supertonicEngine.packageName,
-                                        koreanVoiceName = null,
-                                        englishVoiceName = null
-                                    )
-                                }
-                            } else {
-                                setupDialogEngine = supertonicEngine.packageName
-                            }
-                        },
-                        onOpenSettings = { setupDialogEngine = supertonicEngine.packageName }
-                    )
-                }
-
-                if (advancedEngines.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Surface(
-                        onClick = { advancedExpanded = !advancedExpanded },
-                        shape = RoundedCornerShape(12.dp),
-                        color = palette.surface,
-                        border = BorderStroke(1.dp, palette.divider),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "고급 · API 키 / 로컬 서버 연동 (${advancedEngines.size})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.mutedInk
-                            )
-                            Icon(
-                                imageVector = if (advancedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                tint = palette.mutedInk,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    if (advancedExpanded) {
-                        for (engine in advancedEngines) {
-                            val selected = activeEnginePkg == engine.packageName
-                            val isConfigured = when (engine.packageName) {
-                                CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> ttsSettings.googleCloudApiKey.isNotBlank()
-                                CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> ttsSettings.azureSpeechKey.isNotBlank()
-                                CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> ttsSettings.customTtsBaseUrl.isNotBlank()
-                                else -> false
-                            }
-                            val qualityTag = when (engine.packageName) {
-                                CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> "고음질 · 9성우"
-                                CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> "고음질 · Neural2"
-                                CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> "사용자 지정 AI"
-                                else -> "고음질"
-                            }
-                            EngineSelectorRow(
-                                label = engine.label,
-                                isRecommended = false,
-                                connectionTag = if (engine.packageName == CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI) "로컬 서버" else "인터넷 필요",
-                                isOnline = true,
-                                qualityTag = qualityTag,
-                                isHighQuality = true,
-                                selected = selected,
-                                badgeText = if (isConfigured) "연결됨" else "키 설정",
-                                badgePositive = isConfigured,
-                                showSettingsIcon = true,
-                                onSelect = {
-                                    if (isConfigured) {
-                                        onUpdateTts {
-                                            it.copy(
-                                                enginePackage = engine.packageName,
-                                                koreanVoiceName = null,
-                                                englishVoiceName = null
-                                            )
-                                        }
-                                    } else {
-                                        setupDialogEngine = engine.packageName
-                                    }
-                                },
-                                onOpenSettings = { setupDialogEngine = engine.packageName }
-                            )
                         }
                     }
                 }
             }
         }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider(color = palette.divider)
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("앱 내 음량", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.ink)
+            Text("${(ttsSettings.volume * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+        }
+        Slider(
+            value = ttsSettings.volume,
+            onValueChange = { v -> onUpdateTts { it.copy(volume = v.coerceIn(0f, 1f)) } },
+            valueRange = 0f..1f,
+            colors = sliderColors
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("음높이 (톤)", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.ink)
+            Text(String.format(Locale.US, "%.2f", ttsSettings.pitch), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+        }
+        Slider(
+            value = ttsSettings.pitch,
+            onValueChange = { p -> onUpdateTts { it.copy(pitch = p.coerceIn(0.6f, 1.5f)) } },
+            valueRange = 0.6f..1.5f,
+            colors = sliderColors
+        )
+    }
+
+    // 2. 내부 디자인(컨셉 A · B · C) 비주얼 스와치 & 글자 크기 카드
+    SettingsSectionCard(
+        title = "리더 디자인 · 글자 크기",
+        icon = Icons.Default.Palette,
+        badgeText = "${fontSizeSp.toInt()}pt"
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            ReaderThemeMode.entries.forEach { mode ->
+                val selected = themeMode == mode
+                val (bgColor, accentColor, hlColor) = when (mode) {
+                    ReaderThemeMode.LIGHT -> Triple(Color(0xFFF7F8FC), Color(0xFF3730A3), Color(0xFFFEF08A))
+                    ReaderThemeMode.SEPIA -> Triple(Color(0xFFF6F1E7), Color(0xFF4338CA), Color(0xFFFDE68A))
+                    ReaderThemeMode.DARK -> Triple(Color(0xFF0D1025), Color(0xFF818CF8), Color(0xFF22D3EE))
+                }
+                Surface(
+                    onClick = { onSetTheme(mode) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) palette.accent.copy(alpha = 0.14f) else palette.surface,
+                    border = BorderStroke(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) palette.accent else palette.divider
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(bgColor)
+                                    .border(1.dp, palette.divider, CircleShape)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(accentColor)
+                                    .border(1.dp, palette.surfaceElevated, CircleShape)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(hlColor)
+                                    .border(1.dp, palette.surfaceElevated, CircleShape)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = mode.labelKo,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) palette.accent else palette.ink
+                        )
+                        Text(
+                            text = mode.designLabelKo.substringBefore(" ·"),
+                            fontSize = 10.sp,
+                            color = palette.mutedInk
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Slider(
+            value = fontSizeSp,
+            onValueChange = { onSetFontSize(it) },
+            valueRange = 13f..26f,
+            colors = sliderColors
+        )
+    }
+
+    // 3. 각주 낭독 방식 카드
+    SettingsSectionCard(
+        title = "각주(Footnote) 낭독 방식",
+        icon = Icons.Default.AutoAwesome
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            FootnoteMode.entries.forEach { mode ->
+                val selected = ttsSettings.footnoteMode == mode
+                Surface(
+                    onClick = { onUpdateTts { it.copy(footnoteMode = mode) } },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (selected) palette.accent else palette.surface,
+                    border = BorderStroke(1.dp, if (selected) palette.accent else palette.divider),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = mode.shortLabelKo,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) palette.onAccent else palette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SwitchRow(
+            title = "각주 시작·끝 안내 멘트",
+            subtitle = "\"각주 1번 ... 각주 끝.\" 안내로 본문과 구분합니다",
+            checked = ttsSettings.announceFootnoteCue,
+            onCheckedChange = { c -> onUpdateTts { it.copy(announceFootnoteCue = c) } }
+        )
+        SwitchRow(
+            title = "각주 전용 음색 구분",
+            subtitle = "각주를 읽을 때 살짝 차분한 속도와 높은 톤으로 구분합니다",
+            checked = ttsSettings.distinctFootnoteTone,
+            onCheckedChange = { c -> onUpdateTts { it.copy(distinctFootnoteTone = c) } }
+        )
+    }
+}
+
+@Composable
+private fun VoiceAndEngineTab(
+    playbackState: PlaybackState,
+    ttsSettings: TtsSettings,
+    supertonicModelState: SupertonicModelState,
+    onUpdateTts: ((TtsSettings) -> TtsSettings) -> Unit,
+    onPreviewVoice: (VoiceOption) -> Unit,
+    onDownloadSupertonic: () -> Unit,
+    onCancelSupertonicDownload: () -> Unit,
+    onDeleteSupertonic: () -> Unit
+) {
+    val palette = LocalReaderPalette.current
+    var showEnginePickerDialog by remember { mutableStateOf(false) }
+    var voicePickerLang by remember { mutableStateOf<String?>(null) }
+    var setupDialogEngine by remember { mutableStateOf<String?>(null) }
+
+    val activeEnginePkg = ttsSettings.enginePackage ?: playbackState.activeEnginePackage
+    val activeEngineInfo = playbackState.availableEngines.firstOrNull { it.packageName == activeEnginePkg }
+    val activeEngineLabel = activeEngineInfo?.label ?: "기기 기본 TTS"
+
+    // 1. 음성 엔진 요약 카드 (+ 엔진 변경 팝업)
+    SettingsSectionCard(
+        title = "음성 엔진",
+        icon = Icons.Default.GraphicEq
+    ) {
+        val isEdge = activeEnginePkg == EdgeNeuralTtsClient.ENGINE_PACKAGE
+        val isSupertonic = activeEnginePkg == SupertonicOnnxTtsClient.ENGINE_PACKAGE
+        val isCloud = CloudAndCustomTtsClient.isCloudOrCustomEngine(activeEnginePkg)
+        val isOnline = isEdge || isCloud
+        val qualityTag = when (activeEnginePkg) {
+            EdgeNeuralTtsClient.ENGINE_PACKAGE -> "고음질 · 3성우"
+            SupertonicOnnxTtsClient.ENGINE_PACKAGE -> "초고음질 · 10성우"
+            CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> "고음질 · 9성우"
+            CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> "고음질 · Neural2"
+            CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> "사용자 지정 AI"
+            "com.google.android.tts" -> "표준 음질"
+            else -> "기본 음질"
+        }
+        val statusBadge = when {
+            isSupertonic && supertonicModelState.isDownloading -> "${(supertonicModelState.progress * 100).toInt()}%"
+            isSupertonic && supertonicModelState.isInstalled -> "설치됨"
+            isSupertonic -> "설치 필요"
+            isCloud -> "연결됨"
+            else -> null
+        }
+
+        EngineSelectorRow(
+            label = activeEngineLabel,
+            isRecommended = isEdge || isSupertonic,
+            connectionTag = if (activeEnginePkg == CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI) "로컬 서버" else if (isOnline) "인터넷 필요" else "오프라인",
+            isOnline = isOnline,
+            qualityTag = qualityTag,
+            isHighQuality = isEdge || isSupertonic || isCloud,
+            selected = true,
+            badgeText = statusBadge,
+            badgePositive = (isSupertonic && supertonicModelState.isInstalled) || isCloud,
+            showSettingsIcon = isSupertonic || isCloud,
+            onSelect = { showEnginePickerDialog = true },
+            onOpenSettings = { setupDialogEngine = activeEnginePkg }
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { showEnginePickerDialog = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("다른 음성 엔진으로 변경 ▸", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    // 2. 성우 선택 요약 카드 (한국어 1줄 + 영어 1줄 + 자동 전환 스위치 + 선택 팝업)
+    val selectedKoVoice = playbackState.koreanVoices.firstOrNull { it.name == ttsSettings.koreanVoiceName }
+        ?: playbackState.koreanVoices.firstOrNull()
+    val selectedEnVoice = playbackState.englishVoices.firstOrNull { it.name == ttsSettings.englishVoiceName }
+        ?: playbackState.englishVoices.firstOrNull()
+
+    SettingsSectionCard(
+        title = "성우 선택 (한국어 · 영어)",
+        icon = Icons.Default.RecordVoiceOver
+    ) {
+        // 한국어 성우 1줄
+        Surface(
+            onClick = { voicePickerLang = "ko" },
+            shape = RoundedCornerShape(14.dp),
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.divider),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "한국어 (${playbackState.koreanVoices.size}명)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.mutedInk
+                    )
+                    Text(
+                        text = selectedKoVoice?.displayName ?: "기본 한국어 성우",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (selectedKoVoice != null) {
+                    IconButton(
+                        onClick = { onPreviewVoice(selectedKoVoice) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "미리듣기",
+                            tint = palette.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                TextButton(onClick = { voicePickerLang = "ko" }) {
+                    Text("변경", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        SwitchRow(
+            title = "영어 문장·초록 자동 성우 전환",
+            subtitle = "영문 초록이나 영어 문장이 나오면 영어 성우로 자동 전환합니다",
+            checked = ttsSettings.autoSwitchLanguage,
+            onCheckedChange = { c -> onUpdateTts { it.copy(autoSwitchLanguage = c) } }
+        )
+        Spacer(Modifier.height(8.dp))
+
+        // 영어 성우 1줄
+        Surface(
+            onClick = { voicePickerLang = "en" },
+            shape = RoundedCornerShape(14.dp),
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.divider),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "영어 (${playbackState.englishVoices.size}명)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.mutedInk
+                    )
+                    Text(
+                        text = selectedEnVoice?.displayName ?: "기본 영어 성우",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (selectedEnVoice != null) {
+                    IconButton(
+                        onClick = { onPreviewVoice(selectedEnVoice) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "미리듣기",
+                            tint = palette.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                TextButton(onClick = { voicePickerLang = "en" }) {
+                    Text("변경", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                }
+            }
+        }
+    }
+
+    // 음성 엔진 전체 선택 다이얼로그 (시안 2 컬러 알약 태그형)
+    if (showEnginePickerDialog) {
+        var advancedExpanded by remember(activeEnginePkg) {
+            mutableStateOf(CloudAndCustomTtsClient.isCloudOrCustomEngine(activeEnginePkg))
+        }
+        val basicEngines = playbackState.availableEngines.filter { eng ->
+            eng.packageName != SupertonicOnnxTtsClient.ENGINE_PACKAGE &&
+                !CloudAndCustomTtsClient.isCloudOrCustomEngine(eng.packageName)
+        }
+        val supertonicEngine = playbackState.availableEngines.firstOrNull {
+            it.packageName == SupertonicOnnxTtsClient.ENGINE_PACKAGE
+        }
+        val advancedEngines = playbackState.availableEngines.filter {
+            CloudAndCustomTtsClient.isCloudOrCustomEngine(it.packageName)
+        }
+
+        AlertDialog(
+            onDismissRequest = { showEnginePickerDialog = false },
+            title = { Text("음성 엔진 선택", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    Text("기본 · 바로 듣기", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.mutedInk)
+                    for (engine in basicEngines) {
+                        val selected = activeEnginePkg == engine.packageName
+                        val isEdge = engine.packageName == EdgeNeuralTtsClient.ENGINE_PACKAGE
+                        val isGoogleSystem = engine.packageName == "com.google.android.tts"
+                        EngineSelectorRow(
+                            label = engine.label,
+                            isRecommended = isEdge,
+                            connectionTag = if (isEdge) "인터넷 필요" else "오프라인",
+                            isOnline = isEdge,
+                            qualityTag = when {
+                                isEdge -> "고음질 · 3성우"
+                                isGoogleSystem -> "표준 음질"
+                                else -> "기본 음질"
+                            },
+                            isHighQuality = isEdge,
+                            selected = selected,
+                            badgeText = null,
+                            badgePositive = false,
+                            showSettingsIcon = false,
+                            onSelect = {
+                                onUpdateTts {
+                                    it.copy(
+                                        enginePackage = engine.packageName,
+                                        koreanVoiceName = null,
+                                        englishVoiceName = null
+                                    )
+                                }
+                                showEnginePickerDialog = false
+                            },
+                            onOpenSettings = {}
+                        )
+                    }
+
+                    if (supertonicEngine != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("오프라인 초고음질 · 1회 다운로드", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.mutedInk)
+                        val selected = activeEnginePkg == supertonicEngine.packageName
+                        val badge = when {
+                            supertonicModelState.isDownloading -> "${(supertonicModelState.progress * 100).toInt()}%"
+                            supertonicModelState.isInstalled -> "설치됨"
+                            else -> "설치 필요"
+                        }
+                        EngineSelectorRow(
+                            label = supertonicEngine.label,
+                            isRecommended = true,
+                            connectionTag = "오프라인",
+                            isOnline = false,
+                            qualityTag = "초고음질 · 10성우",
+                            isHighQuality = true,
+                            selected = selected,
+                            badgeText = badge,
+                            badgePositive = supertonicModelState.isInstalled,
+                            showSettingsIcon = true,
+                            onSelect = {
+                                if (supertonicModelState.isInstalled) {
+                                    onUpdateTts {
+                                        it.copy(
+                                            enginePackage = supertonicEngine.packageName,
+                                            koreanVoiceName = null,
+                                            englishVoiceName = null
+                                        )
+                                    }
+                                    showEnginePickerDialog = false
+                                } else {
+                                    showEnginePickerDialog = false
+                                    setupDialogEngine = supertonicEngine.packageName
+                                }
+                            },
+                            onOpenSettings = {
+                                showEnginePickerDialog = false
+                                setupDialogEngine = supertonicEngine.packageName
+                            }
+                        )
+                    }
+
+                    if (advancedEngines.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            onClick = { advancedExpanded = !advancedExpanded },
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.surface,
+                            border = BorderStroke(1.dp, palette.divider),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "고급 · API 키 / 로컬 서버 연동 (${advancedEngines.size})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.mutedInk
+                                )
+                                Icon(
+                                    imageVector = if (advancedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = palette.mutedInk,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        if (advancedExpanded) {
+                            for (engine in advancedEngines) {
+                                val selected = activeEnginePkg == engine.packageName
+                                val isConfigured = when (engine.packageName) {
+                                    CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> ttsSettings.googleCloudApiKey.isNotBlank()
+                                    CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> ttsSettings.azureSpeechKey.isNotBlank()
+                                    CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> ttsSettings.customTtsBaseUrl.isNotBlank()
+                                    else -> false
+                                }
+                                val qualityTag = when (engine.packageName) {
+                                    CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> "고음질 · 9성우"
+                                    CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> "고음질 · Neural2"
+                                    CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> "사용자 지정 AI"
+                                    else -> "고음질"
+                                }
+                                EngineSelectorRow(
+                                    label = engine.label,
+                                    isRecommended = false,
+                                    connectionTag = if (engine.packageName == CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI) "로컬 서버" else "인터넷 필요",
+                                    isOnline = true,
+                                    qualityTag = qualityTag,
+                                    isHighQuality = true,
+                                    selected = selected,
+                                    badgeText = if (isConfigured) "연결됨" else "키 설정",
+                                    badgePositive = isConfigured,
+                                    showSettingsIcon = true,
+                                    onSelect = {
+                                        if (isConfigured) {
+                                            onUpdateTts {
+                                                it.copy(
+                                                    enginePackage = engine.packageName,
+                                                    koreanVoiceName = null,
+                                                    englishVoiceName = null
+                                                )
+                                            }
+                                            showEnginePickerDialog = false
+                                        } else {
+                                            showEnginePickerDialog = false
+                                            setupDialogEngine = engine.packageName
+                                        }
+                                    },
+                                    onOpenSettings = {
+                                        showEnginePickerDialog = false
+                                        setupDialogEngine = engine.packageName
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showEnginePickerDialog = false }) { Text("닫기") }
+            }
+        )
+    }
+
+    // 성우 선택 다이얼로그 (한국어 / 영어)
+    if (voicePickerLang != null) {
+        val isKo = voicePickerLang == "ko"
+        val voices = if (isKo) playbackState.koreanVoices else playbackState.englishVoices
+        val currentSelected = if (isKo) ttsSettings.koreanVoiceName else ttsSettings.englishVoiceName
+        AlertDialog(
+            onDismissRequest = { voicePickerLang = null },
+            title = {
+                Text(
+                    text = if (isKo) "한국어 성우 선택 (${voices.size}명)" else "영어 성우 선택 (${voices.size}명)",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    VoiceListSection(
+                        voices = voices,
+                        selectedVoiceName = currentSelected,
+                        emptyText = if (isKo) {
+                            "선택 가능한 한국어 성우가 없습니다."
+                        } else {
+                            "선택 가능한 영어 성우가 없습니다."
+                        },
+                        onSelect = { name ->
+                            if (isKo) {
+                                onUpdateTts { it.copy(koreanVoiceName = name) }
+                            } else {
+                                onUpdateTts { it.copy(englishVoiceName = name) }
+                            }
+                            voicePickerLang = null
+                        },
+                        onPreview = onPreviewVoice
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { voicePickerLang = null }) { Text("닫기") }
+            }
+        )
     }
 
     // 전용 다운로드 / API 키 설정 다이얼로그
@@ -775,266 +1218,6 @@ private fun VoiceAndAudioTab(
                 }
             )
         }
-    }
-
-    // 2. 읽기 속도 · 음량 · 음높이 카드
-    SettingsSectionCard(
-        title = "읽기 속도 & 오디오",
-        icon = Icons.Default.Speed,
-        badgeText = String.format(Locale.US, "%.2fx", ttsSettings.speechRate)
-    ) {
-        Slider(
-            value = ttsSettings.speechRate,
-            onValueChange = { raw ->
-                val stepped = (raw * 20f).roundToInt() / 20f
-                onUpdateTts { it.copy(speechRate = stepped.coerceIn(0.5f, 3.0f)) }
-            },
-            valueRange = 0.5f..3.0f,
-            colors = sliderColors
-        )
-
-        // 균등 2행 3열 속도 프리셋
-        val presets = listOf(0.8f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            presets.chunked(3).forEach { rowItems ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    rowItems.forEach { preset ->
-                        val active = kotlin.math.abs(ttsSettings.speechRate - preset) < 0.03f
-                        Surface(
-                            onClick = { onUpdateTts { it.copy(speechRate = preset) } },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) palette.accent else palette.surface,
-                            border = BorderStroke(1.dp, if (active) palette.accent else palette.divider),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(vertical = 7.dp)
-                            ) {
-                                Text(
-                                    text = "${preset}x",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (active) palette.onAccent else palette.ink
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("앱 내 음량", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.ink)
-            Text("${(ttsSettings.volume * 100).toInt()}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
-        }
-        Slider(
-            value = ttsSettings.volume,
-            onValueChange = { v -> onUpdateTts { it.copy(volume = v.coerceIn(0f, 1f)) } },
-            valueRange = 0f..1f,
-            colors = sliderColors
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("음높이 (톤)", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.ink)
-            Text(String.format(Locale.US, "%.2f", ttsSettings.pitch), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
-        }
-        Slider(
-            value = ttsSettings.pitch,
-            onValueChange = { p -> onUpdateTts { it.copy(pitch = p.coerceIn(0.6f, 1.5f)) } },
-            valueRange = 0.6f..1.5f,
-            colors = sliderColors
-        )
-    }
-
-    // 3. 각주 낭독 방식 카드
-    SettingsSectionCard(
-        title = "각주(Footnote) 낭독 방식",
-        icon = Icons.Default.AutoAwesome
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            FootnoteMode.entries.forEach { mode ->
-                val selected = ttsSettings.footnoteMode == mode
-                Surface(
-                    onClick = { onUpdateTts { it.copy(footnoteMode = mode) } },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) palette.accent else palette.surface,
-                    border = BorderStroke(1.dp, if (selected) palette.accent else palette.divider),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = mode.shortLabelKo,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) palette.onAccent else palette.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        SwitchRow(
-            title = "각주 시작·끝 안내 멘트",
-            subtitle = "\"각주 1번 ... 각주 끝.\" 안내로 본문과 구분합니다",
-            checked = ttsSettings.announceFootnoteCue,
-            onCheckedChange = { c -> onUpdateTts { it.copy(announceFootnoteCue = c) } }
-        )
-        SwitchRow(
-            title = "각주 전용 음색 구분",
-            subtitle = "각주를 읽을 때 살짝 차분한 속도와 높은 톤으로 구분합니다",
-            checked = ttsSettings.distinctFootnoteTone,
-            onCheckedChange = { c -> onUpdateTts { it.copy(distinctFootnoteTone = c) } }
-        )
-    }
-
-    // 4. 성우 선택 카드
-    SettingsSectionCard(
-        title = "성우 선택 (한국어 · 영어)",
-        icon = Icons.Default.RecordVoiceOver
-    ) {
-        Text(
-            text = "한국어 (${playbackState.koreanVoices.size}개 감지)",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = palette.mutedInk,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        VoiceListSection(
-            voices = playbackState.koreanVoices,
-            selectedVoiceName = ttsSettings.koreanVoiceName,
-            emptyText = "기기 TTS 설정에서 한국어 음성 데이터를 설치하면 여러 성우를 선택할 수 있습니다.",
-            onSelect = { name -> onUpdateTts { it.copy(koreanVoiceName = name) } },
-            onPreview = onPreviewVoice
-        )
-
-        Spacer(Modifier.height(10.dp))
-        HorizontalDivider(color = palette.divider)
-        Spacer(Modifier.height(8.dp))
-
-        SwitchRow(
-            title = "영어 문장·초록 자동 성우 전환",
-            subtitle = "영문 초록이나 영어 문장이 나오면 영어 성우로 자동 전환합니다",
-            checked = ttsSettings.autoSwitchLanguage,
-            onCheckedChange = { c -> onUpdateTts { it.copy(autoSwitchLanguage = c) } }
-        )
-
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "영어 (${playbackState.englishVoices.size}개 감지)",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = palette.mutedInk,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        VoiceListSection(
-            voices = playbackState.englishVoices.take(8),
-            selectedVoiceName = ttsSettings.englishVoiceName,
-            emptyText = "설치된 영어 성우가 없으면 시스템 기본 영어 음성을 사용합니다.",
-            onSelect = { name -> onUpdateTts { it.copy(englishVoiceName = name) } },
-            onPreview = onPreviewVoice
-        )
-    }
-
-    // 5. 내부 디자인(컨셉 A · B · C) 비주얼 스와치 & 글자 크기 카드
-    SettingsSectionCard(
-        title = "내부 디자인 · 글자 크기",
-        icon = Icons.Default.Palette,
-        badgeText = "${fontSizeSp.toInt()}pt"
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            ReaderThemeMode.entries.forEach { mode ->
-                val selected = themeMode == mode
-                val (bgColor, accentColor, hlColor) = when (mode) {
-                    ReaderThemeMode.LIGHT -> Triple(Color(0xFFF7F8FC), Color(0xFF3730A3), Color(0xFFFEF08A))
-                    ReaderThemeMode.SEPIA -> Triple(Color(0xFFF6F1E7), Color(0xFF4338CA), Color(0xFFFDE68A))
-                    ReaderThemeMode.DARK -> Triple(Color(0xFF0D1025), Color(0xFF818CF8), Color(0xFF22D3EE))
-                }
-                Surface(
-                    onClick = { onSetTheme(mode) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (selected) palette.accent.copy(alpha = 0.14f) else palette.surface,
-                    border = BorderStroke(
-                        width = if (selected) 1.5.dp else 1.dp,
-                        color = if (selected) palette.accent else palette.divider
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(bgColor)
-                                    .border(1.dp, palette.divider, CircleShape)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(accentColor)
-                                    .border(1.dp, palette.surfaceElevated, CircleShape)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(hlColor)
-                                    .border(1.dp, palette.surfaceElevated, CircleShape)
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = mode.labelKo,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) palette.accent else palette.ink
-                        )
-                        Text(
-                            text = mode.designLabelKo.substringBefore(" ·"),
-                            fontSize = 10.sp,
-                            color = palette.mutedInk
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Slider(
-            value = fontSizeSp,
-            onValueChange = { onSetFontSize(it) },
-            valueRange = 13f..26f,
-            colors = sliderColors
-        )
     }
 }
 

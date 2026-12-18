@@ -933,10 +933,17 @@ class MyReaderTtsManager(
                 }
             }
 
-        systemEnginesCache.clear()
-        systemEnginesCache.addAll(engines)
+        val scannedList = engines.toMutableList()
+        if (scannedList.none { it.packageName == "com.samsung.SMT" } &&
+            android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+        ) {
+            scannedList.add(0, TtsEngineInfo("com.samsung.SMT", "삼성 TTS"))
+        }
 
-        val allEngines = buildCombinedEngineList(engines)
+        systemEnginesCache.clear()
+        systemEnginesCache.addAll(scannedList)
+
+        val allEngines = buildCombinedEngineList(scannedList)
 
         val rawVoices = runCatching { instance.voices }.getOrNull().orEmpty()
         val usableVoices = rawVoices.filter { voice ->
