@@ -1,0 +1,983 @@
+package com.myreader.app.tts
+
+import android.content.Context
+import android.media.MediaPlayer
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import com.myreader.app.model.FootnoteItem
+import com.myreader.app.model.SleepTimerMode
+import com.myreader.app.model.SpeechLanguage
+import com.myreader.app.model.SpeechSegment
+import com.myreader.app.model.TtsEngineInfo
+import com.myreader.app.model.TtsSettings
+import com.myreader.app.model.VoiceOption
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Locale
+
+data class PlaybackState(
+    val isReady: Boolean = false,
+    val isPlaying: Boolean = false,
+    val isPaused: Boolean = false,
+    val currentSegmentIndex: Int = 0,
+    val totalSegments: Int = 0,
+    val currentWordRange: IntRange? = null,
+    val activeFootnote: FootnoteItem? = null,
+    val statusMessage: String? = null,
+    val activeEnginePackage: String? = null,
+    val availableEngines: List<TtsEngineInfo> = emptyList(),
+    val koreanVoices: List<VoiceOption> = emptyList(),
+    val englishVoices: List<VoiceOption> = emptyList(),
+    val sleepTimerMode: SleepTimerMode = SleepTimerMode.OFF,
+    val sleepTimerRemainingSec: Int? = null
+)
+
+/**
+ * 삼성 갤럭시(삼성 TTS + Google TTS 엔진 전환) 및 범용 안드로이드 기기를 지원하는
+ * 무료 온디바이스 TTS 관리자.
+ */
+class MyReaderTtsManager(
+    private val context: Context,
+    private val onProgressChanged: (segmentIndex: Int, totalSegments: Int) -> Unit = { _, _ -> }
+) {
+    private val _state = MutableStateFlow(PlaybackState())
+    val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    private var tts: TextToSpeech? = null
+    private var voiceMap: Map<String, Voice> = emptyMap()
+    private val systemEnginesCache = mutableListOf<TtsEngineInfo>()
+
+    private val edgeClient = EdgeNeuralTtsClient(context.filesDir)
+    private val edgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var edgePlayJob: Job? = null
+    private var edgePrefetchJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var edgeMediaPlayer: MediaPlayer? = null
+
+    private var segments: List<SpeechSegment> = emptyList()
+    private var footnotes: Map<String, FootnoteItem> = emptyMap()
+    private var currentSettings: TtsSettings = TtsSettings()
+    private var stopAtReferences: Boolean = true
+
+    @Volatile
+    private var playingFlag: Boolean = false
+
+    @Volatile
+    private var utteranceNonce: Long = 0L
+
+    fun initialize(settings: TtsSettings, stopAtRefs: Boolean) {
+        currentSettings = settings
+        stopAtReferences = stopAtRefs
+        initTtsEngine(settings.enginePackage)
+    }
+
+    fun updateSettings(settings: TtsSettings, stopAtRefs: Boolean) {
+        val engineChanged = settings.enginePackage != currentSettings.enginePackage
+        val voiceOrAudioChanged = settings.speechRate != currentSettings.speechRate ||
+            settings.pitch != currentSettings.pitch ||
+            settings.volume != currentSettings.volume ||
+            settings.koreanVoiceName != currentSettings.koreanVoiceName ||
+            settings.englishVoiceName != currentSettings.englishVoiceName ||
+            settings.autoSwitchLanguage != currentSettings.autoSwitchLanguage ||
+            settings.distinctFootnoteTone != currentSettings.distinctFootnoteTone
+
+        currentSettings = settings
+        stopAtReferences = stopAtRefs
+
+        if (engineChanged) {
+            val wasPlaying = playingFlag
+            val savedIdx = _state.value.currentSegmentIndex
+            pause()
+            initTtsEngine(settings.enginePackage) {
+                if (wasPlaying && segments.isNotEmpty()) {
+                    playFrom(savedIdx)
+                }
+            }
+        } else if (voiceOrAudioChanged && playingFlag) {
+            // 재생 중 속도·음량·성우 변경 시 현재 문장부터 즉시 반영
+            playFrom(_state.value.currentSegmentIndex)
+        }
+    }
+
+    fun setQueue(
+        newSegments: List<SpeechSegment>,
+        newFootnotes: Map<String, FootnoteItem>,
+        startIndex: Int = 0
+    ) {
+        if (segments == newSegments && footnotes == newFootnotes) {
+            return
+        }
+        val wasPlaying = playingFlag
+        stopInternal(resetFootnote = true)
+        segments = newSegments
+        footnotes = newFootnotes
+        val clamped = if (newSegments.isEmpty()) 0 else startIndex.coerceIn(0, newSegments.lastIndex)
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isPaused = false,
+                currentSegmentIndex = clamped,
+                totalSegments = newSegments.size,
+                currentWordRange = null,
+                activeFootnote = null,
+                statusMessage = null
+            )
+        }
+        if (wasPlaying && newSegments.isNotEmpty()) {
+            playFrom(clamped)
+        }
+    }
+
+    fun togglePlayPause() {
+        if (playingFlag) {
+            pause()
+        } else {
+            if (segments.isEmpty()) return
+            playFrom(_state.value.currentSegmentIndex)
+        }
+    }
+
+    fun playFrom(index: Int) {
+        if (segments.isEmpty()) return
+        if (!_state.value.isReady || (!isEdgeEngineSelected() && tts == null)) {
+            _state.update { it.copy(statusMessage = "음성 엔진을 준비 중입니다. 잠시 후 다시 눌러주세요.") }
+            return
+        }
+
+        val targetIndex = index.coerceIn(0, segments.lastIndex)
+        playingFlag = true
+        _state.update {
+            it.copy(
+                isPlaying = true,
+                isPaused = false,
+                currentSegmentIndex = targetIndex,
+                currentWordRange = null,
+                statusMessage = null
+            )
+        }
+        speakSegment(targetIndex)
+    }
+
+    fun pause() {
+        playingFlag = false
+        utteranceNonce++
+        stopEdgePlayback()
+        runCatching { tts?.stop() }
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isPaused = true,
+                currentWordRange = null
+            )
+        }
+    }
+
+    fun nextSentence() {
+        if (segments.isEmpty()) return
+        val next = (_state.value.currentSegmentIndex + 1).coerceAtMost(segments.lastIndex)
+        if (playingFlag) {
+            playFrom(next)
+        } else {
+            _state.update { it.copy(currentSegmentIndex = next, activeFootnote = null, currentWordRange = null) }
+            onProgressChanged(next, segments.size)
+        }
+    }
+
+    fun prevSentence() {
+        if (segments.isEmpty()) return
+        val prev = (_state.value.currentSegmentIndex - 1).coerceAtLeast(0)
+        if (playingFlag) {
+            playFrom(prev)
+        } else {
+            _state.update { it.copy(currentSegmentIndex = prev, activeFootnote = null, currentWordRange = null) }
+            onProgressChanged(prev, segments.size)
+        }
+    }
+
+    fun jumpToParagraph(paragraphIndex: Int) {
+        val target = segments.indexOfFirst { it.paragraphIndex >= paragraphIndex && !it.isFootnote }
+        if (target >= 0) {
+            playFrom(target)
+        }
+    }
+
+    fun jumpToSentence(paragraphIndex: Int, sentenceIndex: Int) {
+        val exact = segments.indexOfFirst {
+            !it.isFootnote && it.paragraphIndex == paragraphIndex && it.sentenceIndexInParagraph == sentenceIndex
+        }
+        if (exact >= 0) {
+            playFrom(exact)
+        } else {
+            jumpToParagraph(paragraphIndex)
+        }
+    }
+
+    /**
+     * '터치 시 읽기' 모드에서 사용자가 [각주 N] 칩을 탭했을 때 해당 각주만 즉시 낭독.
+     */
+    fun speakFootnoteOnce(footnote: FootnoteItem, spokenText: String, language: SpeechLanguage) {
+        if (!_state.value.isReady) return
+
+        playingFlag = false
+        val nonce = ++utteranceNonce
+        stopEdgePlayback()
+        runCatching { tts?.stop() }
+
+        if (isEdgeEngineSelected()) {
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isPaused = true,
+                    activeFootnote = footnote,
+                    statusMessage = null
+                )
+            }
+            val voiceName = resolveEdgeVoiceName(language)
+            val (rate, pitch) = resolveAudioParams(isFootnote = true)
+            edgePlayJob = edgeScope.launch {
+                val res = edgeClient.synthesizeToFile(spokenText, voiceName, rate, pitch)
+                if (nonce != utteranceNonce) return@launch
+                res.onSuccess { file ->
+                    playMp3File(file, onCompleted = {
+                        _state.update { it.copy(activeFootnote = null) }
+                    }, onError = { msg ->
+                        _state.update { it.copy(activeFootnote = null, statusMessage = msg) }
+                    })
+                }.onFailure { err ->
+                    _state.update {
+                        it.copy(
+                            activeFootnote = null,
+                            statusMessage = "Edge 음성 연결 실패: ${err.message ?: "네트워크를 확인해 주세요."}"
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        val engine = tts ?: return
+        applyVoiceAndAudio(engine, language, isFootnote = true)
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, currentSettings.volume.coerceIn(0f, 1f))
+        }
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isPaused = true,
+                activeFootnote = footnote,
+                statusMessage = null
+            )
+        }
+        engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, params, "tap_fn_${nonce}_${footnote.number}")
+    }
+
+    fun dismissActiveFootnote() {
+        _state.update { it.copy(activeFootnote = null) }
+    }
+
+    fun previewVoice(option: VoiceOption) {
+        if (!_state.value.isReady) return
+        val wasPlaying = playingFlag
+        if (wasPlaying) pause()
+
+        val nonce = ++utteranceNonce
+        val sampleText = if (option.language == SpeechLanguage.KOREAN) {
+            "안녕하세요. 마이리더 논문 낭독 성우 미리듣기입니다."
+        } else {
+            "Hello. This is a preview of the English voice for reading academic papers."
+        }
+
+        if (isEdgeEngineSelected()) {
+            stopEdgePlayback()
+            val rate = currentSettings.speechRate.coerceIn(0.5f, 3.0f)
+            val pitch = currentSettings.pitch.coerceIn(0.6f, 1.5f)
+            edgePlayJob = edgeScope.launch {
+                val res = edgeClient.synthesizeToFile(sampleText, option.name, rate, pitch)
+                if (nonce != utteranceNonce) return@launch
+                res.onSuccess { file ->
+                    playMp3File(file, onCompleted = {}, onError = { msg ->
+                        _state.update { it.copy(statusMessage = msg) }
+                    })
+                }.onFailure {
+                    _state.update { it.copy(statusMessage = "Edge 음성 미리듣기 실패: 인터넷 연결을 확인해 주세요.") }
+                }
+            }
+            return
+        }
+
+        val engine = tts ?: return
+        val voice = voiceMap[option.name]
+        if (voice != null) {
+            engine.voice = voice
+        } else {
+            engine.language = Locale.forLanguageTag(option.localeTag)
+        }
+        engine.setSpeechRate(currentSettings.speechRate.coerceIn(0.5f, 3.0f))
+        engine.setPitch(currentSettings.pitch.coerceIn(0.6f, 1.5f))
+
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, currentSettings.volume.coerceIn(0f, 1f))
+        }
+        engine.speak(sampleText, TextToSpeech.QUEUE_FLUSH, params, "preview_$nonce")
+    }
+
+    fun clearStatusMessage() {
+        _state.update { it.copy(statusMessage = null) }
+    }
+
+    fun setSleepTimer(mode: SleepTimerMode) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        val mins = mode.durationMinutes
+        if (mins != null) {
+            var remaining = mins * 60
+            _state.update {
+                it.copy(
+                    sleepTimerMode = mode,
+                    sleepTimerRemainingSec = remaining,
+                    statusMessage = "취침 타이머 설정: ${mode.labelKo}"
+                )
+            }
+            sleepTimerJob = edgeScope.launch {
+                while (remaining > 0) {
+                    delay(1000L)
+                    remaining--
+                    _state.update { it.copy(sleepTimerRemainingSec = remaining) }
+                }
+                if (playingFlag) {
+                    pause()
+                }
+                _state.update {
+                    it.copy(
+                        sleepTimerMode = SleepTimerMode.OFF,
+                        sleepTimerRemainingSec = null,
+                        statusMessage = "취침 타이머가 종료되어 낭독을 정지했습니다."
+                    )
+                }
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    sleepTimerMode = mode,
+                    sleepTimerRemainingSec = null,
+                    statusMessage = if (mode == SleepTimerMode.OFF) "취침 타이머가 해제되었습니다." else "취침 타이머 설정: ${mode.labelKo}"
+                )
+            }
+        }
+    }
+
+    private fun checkSleepTimerStopBeforeNext(currentSeg: SpeechSegment, nextSeg: SpeechSegment, nextIdx: Int): Boolean {
+        val mode = _state.value.sleepTimerMode
+        val shouldStop = when (mode) {
+            SleepTimerMode.END_OF_PARAGRAPH -> !nextSeg.isFootnote && nextSeg.paragraphIndex != currentSeg.paragraphIndex
+            SleepTimerMode.END_OF_CHAPTER -> nextSeg.isHeading && nextSeg.paragraphIndex != currentSeg.paragraphIndex
+            else -> false
+        }
+        if (shouldStop) {
+            playingFlag = false
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isPaused = true,
+                    currentSegmentIndex = nextIdx,
+                    currentWordRange = null,
+                    activeFootnote = null,
+                    sleepTimerMode = SleepTimerMode.OFF,
+                    sleepTimerRemainingSec = null,
+                    statusMessage = "${mode.labelKo} 조건으로 자동 정지했습니다."
+                )
+            }
+            onProgressChanged(nextIdx, segments.size)
+            return true
+        }
+        return false
+    }
+
+    fun getEdgeClient(): EdgeNeuralTtsClient = edgeClient
+
+    fun resolveEdgeVoiceAndParams(seg: SpeechSegment): Triple<String, Float, Float> {
+        val lang = if (currentSettings.autoSwitchLanguage) seg.language else SpeechLanguage.KOREAN
+        val voice = resolveEdgeVoiceName(lang)
+        val (rate, pitch) = resolveAudioParams(isFootnote = seg.isFootnote)
+        return Triple(voice, rate, pitch)
+    }
+
+    fun shutdown() {
+        sleepTimerJob?.cancel()
+        playingFlag = false
+        utteranceNonce++
+        stopEdgePlayback()
+        edgeScope.cancel()
+        runCatching {
+            tts?.stop()
+            tts?.shutdown()
+        }
+        tts = null
+    }
+
+    private fun initTtsEngine(enginePackage: String?, onReady: (() -> Unit)? = null) {
+        stopEdgePlayback()
+        runCatching {
+            tts?.stop()
+            tts?.shutdown()
+        }
+        tts = null
+
+        if (systemEnginesCache.isEmpty()) {
+            refreshSystemEnginesFromPackageManager()
+        }
+
+        if (enginePackage == EdgeNeuralTtsClient.ENGINE_PACKAGE) {
+            val allEngines = buildCombinedEngineList(systemEnginesCache)
+            _state.update {
+                it.copy(
+                    isReady = true,
+                    activeEnginePackage = EdgeNeuralTtsClient.ENGINE_PACKAGE,
+                    availableEngines = allEngines,
+                    koreanVoices = EdgeNeuralTtsClient.KOREAN_VOICES,
+                    englishVoices = EdgeNeuralTtsClient.ENGLISH_VOICES,
+                    statusMessage = null
+                )
+            }
+            onReady?.invoke()
+            return
+        }
+
+        _state.update { it.copy(isReady = false) }
+
+        val targetPackage = enginePackage?.takeIf { it.isNotBlank() && it != SYSTEM_DEFAULT_ENGINE_PACKAGE }
+
+        val listener = TextToSpeech.OnInitListener { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val instance = tts ?: return@OnInitListener
+                configureListener(instance)
+                scanEnginesAndVoices(instance, enginePackage)
+                onReady?.invoke()
+            } else {
+                _state.update {
+                    it.copy(
+                        isReady = false,
+                        statusMessage = "TTS 엔진 초기화에 실패했습니다. 기기 설정에서 음성 엔진을 확인해 주세요."
+                    )
+                }
+            }
+        }
+
+        tts = if (targetPackage == null) {
+            TextToSpeech(context.applicationContext, listener)
+        } else {
+            TextToSpeech(context.applicationContext, listener, targetPackage)
+        }
+    }
+
+    private fun configureListener(instance: TextToSpeech) {
+        instance.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId == null || !utteranceId.startsWith("seg_")) return
+                val parts = utteranceId.split("_")
+                val nonce = parts.getOrNull(1)?.toLongOrNull() ?: return
+                val idx = parts.getOrNull(2)?.toIntOrNull() ?: return
+                if (nonce != utteranceNonce) return
+
+                val seg = segments.getOrNull(idx)
+                val fn = if (seg?.isFootnote == true) seg.footnoteNumber?.let { footnotes[it] } else null
+                _state.update {
+                    it.copy(
+                        isPlaying = true,
+                        isPaused = false,
+                        currentSegmentIndex = idx,
+                        currentWordRange = null,
+                        activeFootnote = fn
+                    )
+                }
+                onProgressChanged(idx, segments.size)
+            }
+
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                if (utteranceId == null || !utteranceId.startsWith("seg_")) return
+                val parts = utteranceId.split("_")
+                val nonce = parts.getOrNull(1)?.toLongOrNull() ?: return
+                if (nonce != utteranceNonce) return
+                if (start >= 0 && end > start) {
+                    _state.update { it.copy(currentWordRange = start until end) }
+                }
+            }
+
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == null) return
+                if (utteranceId.startsWith("tap_fn_")) {
+                    _state.update { it.copy(activeFootnote = null) }
+                    return
+                }
+                if (!utteranceId.startsWith("seg_")) return
+
+                val parts = utteranceId.split("_")
+                val nonce = parts.getOrNull(1)?.toLongOrNull() ?: return
+                val idx = parts.getOrNull(2)?.toIntOrNull() ?: return
+                if (nonce != utteranceNonce || !playingFlag) return
+
+                val nextIdx = idx + 1
+                if (nextIdx >= segments.size) {
+                    playingFlag = false
+                    _state.update {
+                        it.copy(
+                            isPlaying = false,
+                            isPaused = false,
+                            currentWordRange = null,
+                            activeFootnote = null,
+                            statusMessage = "문서 끝까지 모두 읽었습니다."
+                        )
+                    }
+                    return
+                }
+
+                val currentSeg = segments[idx]
+                val nextSeg = segments[nextIdx]
+                if (checkSleepTimerStopBeforeNext(currentSeg, nextSeg, nextIdx)) {
+                    return
+                }
+                if (stopAtReferences && !currentSeg.isReferenceSection && nextSeg.isReferenceSection) {
+                    playingFlag = false
+                    _state.update {
+                        it.copy(
+                            isPlaying = false,
+                            isPaused = true,
+                            currentSegmentIndex = nextIdx,
+                            currentWordRange = null,
+                            activeFootnote = null,
+                            statusMessage = "참고문헌 구간에서 자동 정지했습니다."
+                        )
+                    }
+                    onProgressChanged(nextIdx, segments.size)
+                    return
+                }
+
+                speakSegment(nextIdx)
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                handleError(utteranceId)
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                handleError(utteranceId)
+            }
+
+            private fun handleError(utteranceId: String?) {
+                if (utteranceId != null && utteranceId.startsWith("seg_")) {
+                    val nonce = utteranceId.split("_").getOrNull(1)?.toLongOrNull()
+                    if (nonce != utteranceNonce) return
+                }
+                playingFlag = false
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isPaused = true,
+                        statusMessage = "음성 출력 중 오류가 발생했습니다. 다른 성우 또는 엔진을 선택해 보세요."
+                    )
+                }
+            }
+        })
+    }
+
+    private fun speakSegment(index: Int) {
+        val seg = segments.getOrNull(index) ?: return
+        val nonce = ++utteranceNonce
+
+        val targetLang = if (currentSettings.autoSwitchLanguage) {
+            seg.language
+        } else {
+            SpeechLanguage.KOREAN
+        }
+
+        if (isEdgeEngineSelected()) {
+            speakEdgeSegment(index, seg, targetLang, nonce)
+            return
+        }
+
+        val engine = tts ?: return
+        applyVoiceAndAudio(engine, targetLang, isFootnote = seg.isFootnote)
+
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, currentSettings.volume.coerceIn(0f, 1f))
+        }
+
+        val textToSpeak = seg.spokenText.take(3800)
+        engine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, params, "seg_${nonce}_$index")
+    }
+
+    private fun speakEdgeSegment(
+        index: Int,
+        seg: SpeechSegment,
+        targetLang: SpeechLanguage,
+        nonce: Long
+    ) {
+        stopEdgePlayback()
+        val fn = if (seg.isFootnote) seg.footnoteNumber?.let { footnotes[it] } else null
+        _state.update {
+            it.copy(
+                isPlaying = true,
+                isPaused = false,
+                currentSegmentIndex = index,
+                currentWordRange = null,
+                activeFootnote = fn
+            )
+        }
+        onProgressChanged(index, segments.size)
+
+        val voiceName = resolveEdgeVoiceName(targetLang)
+        val (rate, pitch) = resolveAudioParams(isFootnote = seg.isFootnote)
+        val textToSpeak = seg.spokenText.take(2800)
+
+        // 다음 문장 1개 미리 받기 (Pre-fetch)
+        segments.getOrNull(index + 1)?.let { nextSeg ->
+            val nextLang = if (currentSettings.autoSwitchLanguage) nextSeg.language else SpeechLanguage.KOREAN
+            val nextVoice = resolveEdgeVoiceName(nextLang)
+            val (nextRate, nextPitch) = resolveAudioParams(isFootnote = nextSeg.isFootnote)
+            edgePrefetchJob = edgeScope.launch {
+                edgeClient.synthesizeToFile(nextSeg.spokenText.take(2800), nextVoice, nextRate, nextPitch)
+            }
+        }
+
+        edgePlayJob = edgeScope.launch {
+            val res = edgeClient.synthesizeToFile(textToSpeak, voiceName, rate, pitch)
+            if (nonce != utteranceNonce || !playingFlag) return@launch
+            res.onSuccess { file ->
+                playMp3File(
+                    file = file,
+                    onCompleted = {
+                        if (nonce != utteranceNonce || !playingFlag) return@playMp3File
+                        val nextIdx = index + 1
+                        if (nextIdx >= segments.size) {
+                            playingFlag = false
+                            _state.update {
+                                it.copy(
+                                    isPlaying = false,
+                                    isPaused = false,
+                                    currentWordRange = null,
+                                    activeFootnote = null,
+                                    statusMessage = "문서 끝까지 모두 읽었습니다."
+                                )
+                            }
+                            return@playMp3File
+                        }
+                        val nextSeg = segments[nextIdx]
+                        if (checkSleepTimerStopBeforeNext(seg, nextSeg, nextIdx)) {
+                            return@playMp3File
+                        }
+                        if (stopAtReferences && !seg.isReferenceSection && nextSeg.isReferenceSection) {
+                            playingFlag = false
+                            _state.update {
+                                it.copy(
+                                    isPlaying = false,
+                                    isPaused = true,
+                                    currentSegmentIndex = nextIdx,
+                                    currentWordRange = null,
+                                    activeFootnote = null,
+                                    statusMessage = "참고문헌 구간에서 자동 정지했습니다."
+                                )
+                            }
+                            onProgressChanged(nextIdx, segments.size)
+                            return@playMp3File
+                        }
+                        speakSegment(nextIdx)
+                    },
+                    onError = { msg ->
+                        playingFlag = false
+                        _state.update {
+                            it.copy(
+                                isPlaying = false,
+                                isPaused = true,
+                                statusMessage = msg
+                            )
+                        }
+                    }
+                )
+            }.onFailure {
+                playingFlag = false
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isPaused = true,
+                        statusMessage = "Edge Neural 연결 실패 (오프라인이거나 일시적 오류). 삼성/Google TTS로 전환 가능합니다."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun playMp3File(
+        file: File,
+        onCompleted: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        runCatching {
+            edgeMediaPlayer?.release()
+            val vol = currentSettings.volume.coerceIn(0f, 1f)
+            val mp = MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                setVolume(vol, vol)
+                prepare()
+                setOnCompletionListener { completedPlayer ->
+                    runCatching { completedPlayer.release() }
+                    if (edgeMediaPlayer === completedPlayer) {
+                        edgeMediaPlayer = null
+                    }
+                    onCompleted()
+                }
+                setOnErrorListener { errPlayer, _, _ ->
+                    runCatching { errPlayer.release() }
+                    if (edgeMediaPlayer === errPlayer) {
+                        edgeMediaPlayer = null
+                    }
+                    onError("오디오 재생 중 오류가 발생했습니다.")
+                    true
+                }
+                start()
+            }
+            edgeMediaPlayer = mp
+        }.onFailure { err ->
+            onError(err.message ?: "MP3 오디오를 재생할 수 없습니다.")
+        }
+    }
+
+    private fun stopEdgePlayback() {
+        edgePlayJob?.cancel()
+        edgePlayJob = null
+        edgePrefetchJob?.cancel()
+        edgePrefetchJob = null
+        runCatching {
+            edgeMediaPlayer?.stop()
+            edgeMediaPlayer?.release()
+        }
+        edgeMediaPlayer = null
+    }
+
+    private fun isEdgeEngineSelected(): Boolean {
+        return currentSettings.enginePackage == EdgeNeuralTtsClient.ENGINE_PACKAGE
+    }
+
+    private fun resolveEdgeVoiceName(language: SpeechLanguage): String {
+        return when (language) {
+            SpeechLanguage.KOREAN -> currentSettings.koreanVoiceName
+                ?.takeIf { name -> EdgeNeuralTtsClient.KOREAN_VOICES.any { it.name == name } }
+                ?: EdgeNeuralTtsClient.KOREAN_VOICES.first().name
+            SpeechLanguage.ENGLISH -> currentSettings.englishVoiceName
+                ?.takeIf { name -> EdgeNeuralTtsClient.ENGLISH_VOICES.any { it.name == name } }
+                ?: EdgeNeuralTtsClient.ENGLISH_VOICES.first().name
+        }
+    }
+
+    private fun resolveAudioParams(isFootnote: Boolean): Pair<Float, Float> {
+        val baseRate = currentSettings.speechRate.coerceIn(0.5f, 3.0f)
+        val basePitch = currentSettings.pitch.coerceIn(0.6f, 1.5f)
+        val finalRate = if (isFootnote && currentSettings.distinctFootnoteTone) {
+            (baseRate * 0.94f).coerceIn(0.5f, 3.0f)
+        } else {
+            baseRate
+        }
+        val finalPitch = if (isFootnote && currentSettings.distinctFootnoteTone) {
+            (basePitch * 1.07f).coerceIn(0.6f, 1.5f)
+        } else {
+            basePitch
+        }
+        return finalRate to finalPitch
+    }
+
+    private fun applyVoiceAndAudio(
+        engine: TextToSpeech,
+        language: SpeechLanguage,
+        isFootnote: Boolean
+    ) {
+        val preferredVoiceName = when (language) {
+            SpeechLanguage.KOREAN -> currentSettings.koreanVoiceName
+            SpeechLanguage.ENGLISH -> currentSettings.englishVoiceName
+        }
+
+        val selectedVoice = preferredVoiceName?.let { voiceMap[it] }
+        if (selectedVoice != null) {
+            engine.voice = selectedVoice
+        } else {
+            val fallbackLocale = if (language == SpeechLanguage.KOREAN) Locale.KOREAN else Locale.US
+            engine.language = fallbackLocale
+        }
+
+        val baseRate = currentSettings.speechRate.coerceIn(0.5f, 3.0f)
+        val basePitch = currentSettings.pitch.coerceIn(0.6f, 1.5f)
+
+        val finalRate = if (isFootnote && currentSettings.distinctFootnoteTone) {
+            (baseRate * 0.94f).coerceIn(0.5f, 3.0f)
+        } else {
+            baseRate
+        }
+        val finalPitch = if (isFootnote && currentSettings.distinctFootnoteTone) {
+            (basePitch * 1.07f).coerceIn(0.6f, 1.5f)
+        } else {
+            basePitch
+        }
+
+        engine.setSpeechRate(finalRate)
+        engine.setPitch(finalPitch)
+    }
+
+    private fun scanEnginesAndVoices(instance: TextToSpeech, requestedEngine: String?) {
+        val engines = runCatching { instance.engines }
+            .getOrDefault(emptyList())
+            .map { info ->
+                val friendlyLabel = when (info.name) {
+                    "com.samsung.SMT" -> "삼성 TTS (${info.label})"
+                    "com.google.android.tts" -> "Google 음성 합성 (${info.label})"
+                    else -> info.label.ifBlank { info.name }
+                }
+                TtsEngineInfo(packageName = info.name, label = friendlyLabel)
+            }
+            .sortedBy {
+                when (it.packageName) {
+                    "com.samsung.SMT" -> 0
+                    "com.google.android.tts" -> 1
+                    else -> 2
+                }
+            }
+
+        systemEnginesCache.clear()
+        systemEnginesCache.addAll(engines)
+
+        val allEngines = buildCombinedEngineList(engines)
+
+        val rawVoices = runCatching { instance.voices }.getOrNull().orEmpty()
+        val usableVoices = rawVoices.filter { voice ->
+            val features = runCatching { voice.features }.getOrNull().orEmpty()
+            !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+        }
+
+        voiceMap = usableVoices.associateBy { it.name }
+
+        val koVoices = buildVoiceOptions(
+            voices = usableVoices.filter { it.locale.language.equals("ko", ignoreCase = true) },
+            language = SpeechLanguage.KOREAN
+        )
+        val enVoices = buildVoiceOptions(
+            voices = usableVoices.filter { it.locale.language.equals("en", ignoreCase = true) },
+            language = SpeechLanguage.ENGLISH
+        )
+
+        val activePkg = if (requestedEngine.isNullOrBlank() || requestedEngine == SYSTEM_DEFAULT_ENGINE_PACKAGE) {
+            SYSTEM_DEFAULT_ENGINE_PACKAGE
+        } else {
+            requestedEngine
+        }
+
+        _state.update {
+            it.copy(
+                isReady = true,
+                activeEnginePackage = activePkg,
+                availableEngines = allEngines,
+                koreanVoices = koVoices,
+                englishVoices = enVoices
+            )
+        }
+    }
+
+    private fun refreshSystemEnginesFromPackageManager() {
+        val pm = context.packageManager
+        val discovered = linkedMapOf<String, TtsEngineInfo>()
+
+        val intent = android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        val services = runCatching { pm.queryIntentServices(intent, 0) }.getOrDefault(emptyList())
+        for (ri in services) {
+            val pkg = ri.serviceInfo?.packageName ?: continue
+            val rawLabel = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg)
+            val label = when (pkg) {
+                "com.samsung.SMT" -> "삼성 TTS ($rawLabel)"
+                "com.google.android.tts" -> "Google 음성 합성 ($rawLabel)"
+                else -> rawLabel
+            }
+            discovered[pkg] = TtsEngineInfo(pkg, label)
+        }
+
+        // 삼성 TTS 패키지 직접 확인
+        if (!discovered.containsKey("com.samsung.SMT")) {
+            val hasSamsung = runCatching { pm.getPackageInfo("com.samsung.SMT", 0) }.isSuccess
+            if (hasSamsung) {
+                discovered["com.samsung.SMT"] = TtsEngineInfo("com.samsung.SMT", "삼성 TTS (시스템)")
+            }
+        }
+
+        systemEnginesCache.clear()
+        systemEnginesCache.addAll(
+            discovered.values.sortedBy {
+                when (it.packageName) {
+                    "com.samsung.SMT" -> 0
+                    "com.google.android.tts" -> 1
+                    else -> 2
+                }
+            }
+        )
+    }
+
+    private fun buildCombinedEngineList(systemEngines: List<TtsEngineInfo>): List<TtsEngineInfo> {
+        val defaultSystem = TtsEngineInfo(
+            packageName = SYSTEM_DEFAULT_ENGINE_PACKAGE,
+            label = "기기 기본 TTS (삼성/시스템 · 오프라인)"
+        )
+        val edgeEngine = TtsEngineInfo(
+            packageName = EdgeNeuralTtsClient.ENGINE_PACKAGE,
+            label = EdgeNeuralTtsClient.ENGINE_LABEL
+        )
+        return listOf(defaultSystem, edgeEngine) + systemEngines.distinctBy { it.packageName }
+    }
+
+    companion object {
+        const val SYSTEM_DEFAULT_ENGINE_PACKAGE = "__system_default__"
+    }
+
+    private fun buildVoiceOptions(voices: List<Voice>, language: SpeechLanguage): List<VoiceOption> {
+        val sorted = voices.sortedWith(
+            compareBy<Voice> { it.isNetworkConnectionRequired }
+                .thenByDescending { it.quality }
+                .thenBy { it.name }
+        )
+        return sorted.mapIndexed { idx, voice ->
+            val modeTag = if (voice.isNetworkConnectionRequired) "온라인" else "오프라인"
+            val qualityTag = when {
+                voice.quality >= Voice.QUALITY_HIGH -> "고음질"
+                voice.quality >= Voice.QUALITY_NORMAL -> "표준"
+                else -> "기본"
+            }
+            val region = voice.locale.country.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+            val prefix = if (language == SpeechLanguage.KOREAN) "한국어 성우" else "English$region"
+            val shortCode = voice.name.substringAfterLast('-').take(8)
+            VoiceOption(
+                name = voice.name,
+                displayName = "$prefix ${idx + 1} ($modeTag · $qualityTag · $shortCode)",
+                localeTag = voice.locale.toLanguageTag(),
+                language = language,
+                isNetwork = voice.isNetworkConnectionRequired,
+                quality = voice.quality
+            )
+        }
+    }
+
+    private fun stopInternal(resetFootnote: Boolean) {
+        playingFlag = false
+        utteranceNonce++
+        stopEdgePlayback()
+        runCatching { tts?.stop() }
+        if (resetFootnote) {
+            _state.update { it.copy(activeFootnote = null) }
+        }
+    }
+}

@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>글숨 (Geulsum) · 논문을 소리내 읽습니다.</title>
+  <meta name="description" content="학술 논문 특화 안드로이드 무료 음성 리더 글숨. 각주 3모드, 한·영 자동 성우 전환, 한자 병기·내주 인용 스마트 필터, PDF·DOCX 원본 뷰와 형광펜·음성 메모를 지원합니다." />
+  <style>
+    :root {
+      --bg: #f6f1e7;
+      --surface: #fffdf9;
+      --surface-2: #efe7d8;
+      --ink: #1e2433;
+      --muted: #5a6275;
+      --accent: #3730a3;
+      --accent-2: #4f46e5;
+      --border: #e2d8c5;
+      --prism: linear-gradient(90deg, #4338ca, #6366f1, #06b6d4);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1025;
+        --surface: #151a36;
+        --surface-2: #1d2447;
+        --ink: #eef2ff;
+        --muted: #a5b4fc;
+        --accent: #818cf8;
+        --accent-2: #6366f1;
+        --border: #28315e;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+    header {
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.25rem;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .brand-bar {
+      width: 28px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--prism);
+    }
+    .nav-links {
+      display: flex;
+      gap: 16px;
+      font-size: 0.9rem;
+    }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .nav-links a:hover { color: var(--accent); }
+
+    .hero {
+      padding: 56px 0 40px;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      font-size: clamp(2rem, 5vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 12px;
+    }
+    .hero .slogan {
+      font-size: clamp(1.1rem, 2.5vw, 1.35rem);
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+    .hero p {
+      max-width: 640px;
+      margin: 0 auto 28px;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+    .cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 26px;
+      border-radius: 14px;
+      background: var(--accent-2);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 1rem;
+      text-decoration: none;
+      box-shadow: 0 8px 20px rgba(79, 70, 229, 0.25);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-primary:hover { transform: translateY(-1px); opacity: 0.95; }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 22px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      font-weight: 600;
+      font-size: 0.95rem;
+      text-decoration: none;
+    }
+    .release-meta {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    section {
+      padding: 36px 0;
+    }
+    .section-title {
+      font-size: 1.45rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .section-desc {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 24px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+    }
+    .card-tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--surface-2);
+      padding: 3px 9px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+    .card h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .card p {
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .install-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+    }
+    .install-steps {
+      list-style: none;
+      display: grid;
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .install-steps li {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      font-size: 0.94rem;
+    }
+    .step-num {
+      flex-shrink: 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.82rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 2px;
+    }
+    .note-box {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      font-size: 0.88rem;
+      color: var(--ink);
+    }
+
+    footer {
+      margin-top: 32px;
+      padding: 28px 0 44px;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    footer a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="#" class="brand">
+        <span class="brand-bar"></span>
+        <span>글숨</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">주요 기능</a>
+        <a href="#install">설치 안내</a>
+        <a href="https://github.com/daewonnoh/geulsum/releases" target="_blank" rel="noopener">릴리스</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="badge" id="version-badge">Android · 무료 학술 논문 음성 리더</span>
+      <h1>글숨</h1>
+      <div class="slogan">논문을 소리내 읽습니다.</div>
+      <p>
+        PDF·DOCX 학술 논문을 이동 중에도 귀로 듣고 눈으로 따라갈 수 있도록 설계된 무료 안드로이드 리더입니다.
+        각주 낭독, 한자·영어 병기 생략, 내주 인용 필터, 한·영 자동 성우 전환을 기본 제공합니다.
+      </p>
+      <div class="cta-group">
+        <a id="download-btn" class="btn-primary" href="https://github.com/daewonnoh/geulsum/releases/latest">
+          최신 APK 다운로드
+        </a>
+        <a class="btn-secondary" href="#install">설치 방법 보기</a>
+      </div>
+      <div class="release-meta" id="release-meta">
+        Android 8.0 이상 지원 · GitHub Releases에서 최신 버전을 불러옵니다
+      </div>
+    </section>
+
+    <section id="features">
+      <h2 class="section-title">논문 읽기에 특화된 핵심 기능</h2>
+      <p class="section-desc">일반 TTS 앱이 놓치기 쉬운 학술 문서의 구조와 호흡을 그대로 살렸습니다.</p>
+      <div class="grid">
+        <article class="card">
+          <span class="card-tag">각주 처리</span>
+          <h3>각주 3모드 지원</h3>
+          <p>본문 흐름에 맞춰 각주를 <strong>바로 이어서 읽기</strong>, <strong>터치 시에만 읽기</strong>, <strong>건너뛰기</strong> 중 선택할 수 있습니다.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">스마트 필터</span>
+          <h3>한자 병기 · 내주 인용 정리</h3>
+          <p><code>자유주의(自由主義)</code>의 한자 병기나 <code>(김민수, 2024: 12)</code> 같은 내주 인용을 자동으로 걸러 자연스럽게 낭독합니다.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">이중 언어</span>
+          <h3>한·영 자동 성우 전환</h3>
+          <p>영문 초록이나 영어 인용 문장이 나오면 설정된 영어 성우로 자동 전환해 매끄럽게 읽어 줍니다.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">원본 &amp; 리플로우</span>
+          <h3>PDF · DOCX 원본 뷰 &amp; 여백 크롭</h3>
+          <p>편안한 리플로우 보기와 원본 페이지 보기를 오가며, PDF 상하좌우 여백을 잘라내어 읽기 화면을 넓힐 수 있습니다.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">연구 메모</span>
+          <h3>형광펜 · 음성 메모 · Markdown 내보내기</h3>
+          <p>듣는 중 원터치로 문장을 형광펜 표시하거나 음성 메모를 남기고, 전체 노트를 Markdown으로 공유할 수 있습니다.</p>
+        </article>
+        <article class="card">
+          <span class="card-tag">자체 업데이트</span>
+          <h3>오프라인 캐싱 · 인앱 업데이트</h3>
+          <p>문서 전체 음성을 미리 캐싱하거나 MP3로 내보낼 수 있으며, 새 버전이 나오면 앱 안에서 바로 업데이트합니다.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2 class="section-title">안드로이드 APK 설치 안내</h2>
+      <p class="section-desc">Google Play Store 외부에서 직접 배포되므로 최초 1회 보안 허용이 필요합니다.</p>
+      <div class="install-box">
+        <ol class="install-steps">
+          <li>
+            <span class="step-num">1</span>
+            <div>위의 <strong>최신 APK 다운로드</strong> 버튼을 눌러 <code>geulsum-v*.apk</code> 파일을 내려받습니다.</div>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <div>다운로드한 파일을 열 때 <strong>‘출처를 알 수 없는 앱 허용’</strong> 안내가 나오면 현재 브라우저(또는 파일 앱)의 허용 스위치를 켭니다.</div>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <div>설치를 완료한 뒤에는 앱 내 <strong>서재 하단 또는 설정</strong>의 <strong>「업데이트 확인」</strong>으로 새 버전을 바로 받아 설치할 수 있습니다.</div>
+          </li>
+        </ol>
+        <div class="note-box">
+          <strong>삼성 갤럭시 사용자 안내:</strong> One UI에서 <em>‘보안 위험 자동 차단’</em>이 켜져 있으면 APK 설치가 차단될 수 있습니다.
+          <strong>설정 → 보안 및 개인정보 보호 → 보안 위험 자동 차단</strong>을 일시 해제한 뒤 설치해 주세요.
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div>
+        <strong>글숨 · 논문을 소리내 읽습니다.</strong><br />
+        제작 · 성균관대학교 국어국문학과 노대원 교수
+      </div>
+      <div>
+        <a href="mailto:novum@skku.edu">novum@skku.edu</a> ·
+        <a href="https://daewonnoh.github.io/" target="_blank" rel="noopener">daewonnoh.github.io</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (async function loadLatestRelease() {
+      const badge = document.getElementById("version-badge");
+      const btn = document.getElementById("download-btn");
+      const meta = document.getElementById("release-meta");
+      try {
+        const res = await fetch("https://api.github.com/repos/daewonnoh/geulsum/releases/latest", {
+          headers: { "Accept": "application/vnd.github+json" }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const tag = data.tag_name || "";
+        const apk = (data.assets || []).find(a => a.name && a.name.toLowerCase().endsWith(".apk"));
+        if (tag) {
+          badge.textContent = "최신 버전 " + tag + " · Android";
+        }
+        if (apk && apk.browser_download_url) {
+          btn.href = apk.browser_download_url;
+          btn.textContent = "글숨 " + tag + " APK 다운로드";
+          const mb = apk.size ? (apk.size / (1024 * 1024)).toFixed(1) + " MB" : "";
+          meta.textContent = [apk.name, mb, "Android 8.0 이상"].filter(Boolean).join(" · ");
+        }
+      } catch (_) {
+        // 네트워크 오류 시 기본 릴리스 링크 유지
+      }
+    })();
+  </script>
+</body>
+</html>

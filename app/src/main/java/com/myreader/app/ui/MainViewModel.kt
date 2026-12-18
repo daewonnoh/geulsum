@@ -1,0 +1,832 @@
+package com.myreader.app.ui
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.myreader.app.audio.VoiceMemoManager
+import com.myreader.app.audio.VoiceMemoState
+import com.myreader.app.data.AnnotationEntity
+import com.myreader.app.data.AppDatabase
+import com.myreader.app.data.DocumentEntity
+import com.myreader.app.data.DocumentRepository
+import com.myreader.app.data.MarkdownExporter
+import com.myreader.app.data.PronunciationRuleEntity
+import com.myreader.app.data.SettingsRepository
+import com.myreader.app.model.AnnotationItem
+import com.myreader.app.model.CropMargins
+import com.myreader.app.model.FootnoteItem
+import com.myreader.app.model.FootnoteMode
+import com.myreader.app.model.HighlightColor
+import com.myreader.app.model.ParsedDocument
+import com.myreader.app.model.PronunciationRule
+import com.myreader.app.model.ReaderThemeMode
+import com.myreader.app.model.ReaderViewMode
+import com.myreader.app.model.SleepTimerMode
+import com.myreader.app.model.SmartFilterConfig
+import com.myreader.app.model.SpeechSegment
+import com.myreader.app.model.TtsSettings
+import com.myreader.app.model.VoiceOption
+import com.myreader.app.parser.SmartTextProcessor
+import com.myreader.app.parser.SpeechQueueBuilder
+import com.myreader.app.tts.AudioExporter
+import com.myreader.app.tts.MyReaderTtsManager
+import com.myreader.app.tts.PlaybackState
+import com.myreader.app.tts.ReaderMediaBridge
+import com.myreader.app.update.AppUpdateInfo
+import com.myreader.app.update.AppUpdateManager
+import com.myreader.app.update.UpdateCheckResult
+import com.myreader.app.update.UpdateUiState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+
+data class ReaderUiState(
+    val isLoadingDocument: Boolean = false,
+    val openDocument: ParsedDocument? = null,
+    val openEntity: DocumentEntity? = null,
+    val segments: List<SpeechSegment> = emptyList(),
+    val errorMessage: String? = null,
+    val showSettingsSheet: Boolean = false,
+    val showAnnotationsSheet: Boolean = false,
+    val viewMode: ReaderViewMode = ReaderViewMode.REFLOW,
+    val isCropEditMode: Boolean = false,
+    val noteTargetSegment: SpeechSegment? = null,
+    val audioJobStatus: String? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = AppDatabase.getInstance(application)
+    private val documentRepository = DocumentRepository(application, db.documentDao(), db.documentCropDao())
+    private val settingsRepository = SettingsRepository(application)
+    private val pronunciationDao = db.pronunciationRuleDao()
+    private val annotationDao = db.annotationDao()
+    private val cropDao = db.documentCropDao()
+    private val voiceMemoManager = VoiceMemoManager(application)
+    private val appUpdateManager = AppUpdateManager(application)
+
+    val currentVersionName: String = appUpdateManager.currentVersionName
+
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+
+    val voiceMemoState: StateFlow<VoiceMemoState> = voiceMemoManager.state
+
+    val documents: StateFlow<List<DocumentEntity>> = documentRepository.documents
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val ttsSettings: StateFlow<TtsSettings> = settingsRepository.ttsSettings
+    val themeMode: StateFlow<ReaderThemeMode> = settingsRepository.themeMode
+    val fontSizeSp: StateFlow<Float> = settingsRepository.fontSizeSp
+
+    val pronunciationRules: StateFlow<List<PronunciationRule>> = pronunciationDao.observeAll()
+        .combine(MutableStateFlow(Unit)) { entities, _ ->
+            entities.map {
+                PronunciationRule(
+                    id = it.id,
+                    pattern = it.pattern,
+                    replacement = it.replacement,
+                    isRegex = it.isRegex,
+                    enabled = it.enabled
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filterConfig: StateFlow<SmartFilterConfig> = combine(
+        settingsRepository.filterConfig,
+        pronunciationRules
+    ) { base, rules ->
+        base.copy(pronunciationRules = rules)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, settingsRepository.filterConfig.value)
+
+    private val _readerState = MutableStateFlow(ReaderUiState())
+    val readerState: StateFlow<ReaderUiState> = _readerState.asStateFlow()
+
+    private val ttsManager = MyReaderTtsManager(
+        context = application,
+        onProgressChanged = { segIdx, total ->
+            val docId = _readerState.value.openDocument?.id ?: return@MyReaderTtsManager
+            viewModelScope.launch {
+                documentRepository.saveProgress(docId, segIdx, total)
+            }
+        }
+    )
+
+    val playbackState: StateFlow<PlaybackState> = ttsManager.state
+
+    val currentAnnotations: StateFlow<List<AnnotationItem>> = _readerState
+        .map { it.openDocument?.id }
+        .flatMapLatest { docId ->
+            if (docId == null) flowOf(emptyList())
+            else annotationDao.observeForDocument(docId).map { list ->
+                list.map { e ->
+                    AnnotationItem(
+                        id = e.id,
+                        documentId = e.documentId,
+                        paragraphIndex = e.paragraphIndex,
+                        sentenceIndex = e.sentenceIndex,
+                        quoteText = e.quoteText,
+                        color = runCatching { HighlightColor.valueOf(e.colorName) }.getOrDefault(HighlightColor.YELLOW),
+                        noteText = e.noteText,
+                        voiceMemoPath = e.voiceMemoPath,
+                        voiceDurationMs = e.voiceDurationMs,
+                        createdAtEpochMs = e.createdAtEpochMs
+                    )
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val currentCropMargins: StateFlow<CropMargins> = _readerState
+        .map { it.openDocument?.id }
+        .flatMapLatest { docId ->
+            if (docId == null) flowOf(CropMargins())
+            else cropDao.observeForDocument(docId).map { e ->
+                if (e == null) CropMargins() else CropMargins(e.left, e.top, e.right, e.bottom)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CropMargins())
+
+    private var voiceMemoAnchorSegment: SpeechSegment? = null
+    private var resumeTtsAfterVoiceMemo: Boolean = false
+    private var audioExportJob: Job? = null
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val crashFile = File(getApplication<Application>().filesDir, "last_crash.txt")
+            if (crashFile.exists()) {
+                val text = runCatching { crashFile.readText() }.getOrNull()
+                runCatching { crashFile.delete() }
+                if (!text.isNullOrBlank()) {
+                    _readerState.update {
+                        it.copy(errorMessage = "이전 종료 원인:\n${text.lines().take(6).joinToString("\n")}")
+                    }
+                }
+            }
+            documentRepository.ensureSampleDocument()
+        }
+        ttsManager.initialize(ttsSettings.value, filterConfig.value.stopAtReferences)
+
+        ReaderMediaBridge.onPlay = { ttsManager.togglePlayPause() }
+        ReaderMediaBridge.onPause = { ttsManager.pause() }
+        ReaderMediaBridge.onNext = { ttsManager.nextSentence() }
+        ReaderMediaBridge.onPrevious = { ttsManager.prevSentence() }
+
+        viewModelScope.launch {
+            playbackState.collect { pb ->
+                val docTitle = _readerState.value.openDocument?.title ?: "글숨"
+                val seg = _readerState.value.segments.getOrNull(pb.currentSegmentIndex)
+                val subtitle = seg?.displayText?.take(45) ?: "논문 낭독 준비"
+                ReaderMediaBridge.updateState(docTitle, subtitle, pb.isPlaying)
+                if (pb.isPlaying) {
+                    ReaderMediaBridge.startServiceIfNeeded(getApplication())
+                }
+            }
+        }
+
+        // 필터·발음 사전 변경 시 열린 문서의 재생 큐 자동 재구성
+        viewModelScope.launch {
+            combine(ttsSettings, filterConfig) { tts, filter -> tts to filter }
+                .collect { (tts, filter) ->
+                    ttsManager.updateSettings(tts, filter.stopAtReferences)
+                    rebuildQueueIfOpen(tts, filter)
+                }
+        }
+
+        // 앱 시작 시 백그라운드에서 새 버전 조용히 확인
+        checkForUpdates(manual = false)
+    }
+
+    fun importDocument(uri: Uri) {
+        viewModelScope.launch {
+            _readerState.update { it.copy(isLoadingDocument = true, errorMessage = null) }
+            val result = documentRepository.importDocument(uri)
+            result.onSuccess { entity ->
+                openDocument(entity)
+            }.onFailure { err ->
+                _readerState.update {
+                    it.copy(
+                        isLoadingDocument = false,
+                        errorMessage = err.message ?: "문서를 불러오지 못했습니다."
+                    )
+                }
+            }
+        }
+    }
+
+    fun openDocument(entity: DocumentEntity) {
+        viewModelScope.launch {
+            _readerState.update { it.copy(isLoadingDocument = true, errorMessage = null) }
+            val result = documentRepository.loadParsedDocument(entity)
+            result.onSuccess { parsed ->
+                val queue = SpeechQueueBuilder.buildQueue(
+                    document = parsed,
+                    footnoteMode = ttsSettings.value.footnoteMode,
+                    filterConfig = filterConfig.value,
+                    announceFootnoteCue = ttsSettings.value.announceFootnoteCue
+                )
+                val initialViewMode = if (parsed.format == com.myreader.app.model.DocumentFormat.SAMPLE) {
+                    ReaderViewMode.REFLOW
+                } else {
+                    settingsRepository.preferredViewMode.value
+                }
+                _readerState.update {
+                    it.copy(
+                        isLoadingDocument = false,
+                        openDocument = parsed,
+                        openEntity = entity,
+                        segments = queue,
+                        errorMessage = null,
+                        viewMode = initialViewMode,
+                        isCropEditMode = false
+                    )
+                }
+                val savedStart = entity.lastSegmentIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
+                ttsManager.setQueue(queue, parsed.footnotes, startIndex = savedStart)
+            }.onFailure { err ->
+                _readerState.update {
+                    it.copy(
+                        isLoadingDocument = false,
+                        errorMessage = err.message ?: "문서를 열 수 없습니다."
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeDocument() {
+        ttsManager.pause()
+        voiceMemoManager.stopPlayback()
+        _readerState.update {
+            it.copy(
+                openDocument = null,
+                openEntity = null,
+                segments = emptyList(),
+                showSettingsSheet = false,
+                showAnnotationsSheet = false,
+                isCropEditMode = false,
+                noteTargetSegment = null
+            )
+        }
+    }
+
+    fun deleteDocument(entity: DocumentEntity) {
+        viewModelScope.launch {
+            if (_readerState.value.openDocument?.id == entity.id) {
+                closeDocument()
+            }
+            documentRepository.deleteDocument(entity)
+        }
+    }
+
+    fun togglePlayPause() = ttsManager.togglePlayPause()
+    fun playFromSegment(index: Int) = ttsManager.playFrom(index)
+    fun nextSentence() = ttsManager.nextSentence()
+    fun prevSentence() = ttsManager.prevSentence()
+    fun jumpToParagraph(paragraphIndex: Int) = ttsManager.jumpToParagraph(paragraphIndex)
+    fun jumpToSentence(paragraphIndex: Int, sentenceIndex: Int) = ttsManager.jumpToSentence(paragraphIndex, sentenceIndex)
+    fun setSleepTimer(mode: SleepTimerMode) = ttsManager.setSleepTimer(mode)
+
+    fun seekToProgress(fraction: Float) {
+        val segs = _readerState.value.segments
+        if (segs.isEmpty()) return
+        val target = ((segs.size - 1) * fraction.coerceIn(0f, 1f)).toInt().coerceIn(0, segs.lastIndex)
+        ttsManager.playFrom(target)
+    }
+
+    fun shareSegmentToExternal(segment: SpeechSegment, askAi: Boolean) {
+        val textToSend = if (askAi) {
+            "다음 학술 문장의 핵심 의미와 전문 용어를 이해하기 쉽게 설명해 주세요:\n\n\"${segment.displayText}\""
+        } else {
+            segment.displayText
+        }
+        val title = if (askAi) "AI 앱(ChatGPT · Gemini 등)으로 질문" else "사전 · 외부 앱으로 보내기"
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, textToSend)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(sendIntent, title).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        getApplication<Application>().startActivity(chooser)
+    }
+
+    fun cacheCurrentDocumentAudio() {
+        val segs = _readerState.value.segments
+        if (segs.isEmpty()) return
+        audioExportJob?.cancel()
+        audioExportJob = viewModelScope.launch {
+            _readerState.update { it.copy(audioJobStatus = "오프라인 음성 캐싱 준비 중... (0/${segs.size})") }
+            val result = AudioExporter.cacheDocumentAudio(
+                segments = segs,
+                edgeClient = ttsManager.getEdgeClient(),
+                resolveVoice = { seg -> ttsManager.resolveEdgeVoiceAndParams(seg) },
+                onProgress = { done, total ->
+                    _readerState.update { it.copy(audioJobStatus = "오프라인 음성 캐싱 중... ($done/$total 문장)") }
+                }
+            )
+            result.onSuccess { count ->
+                _readerState.update { it.copy(audioJobStatus = "오프라인 음성 캐싱 완료! (${count}문장 저장됨 · 비행기/지하철 재생 가능)") }
+            }.onFailure { err ->
+                _readerState.update { it.copy(audioJobStatus = "오프라인 캐싱 중단: ${err.message ?: "네트워크를 확인해 주세요."}") }
+            }
+        }
+    }
+
+    fun exportCurrentDocumentToMp3() {
+        val doc = _readerState.value.openDocument ?: return
+        val segs = _readerState.value.segments
+        if (segs.isEmpty()) return
+        audioExportJob?.cancel()
+        audioExportJob = viewModelScope.launch {
+            _readerState.update { it.copy(audioJobStatus = "MP3 파일 생성 중... (0/${segs.size})") }
+            val app = getApplication<Application>()
+            val result = AudioExporter.exportDocumentToMp3(
+                context = app,
+                documentTitle = doc.title,
+                segments = segs,
+                edgeClient = ttsManager.getEdgeClient(),
+                resolveVoice = { seg -> ttsManager.resolveEdgeVoiceAndParams(seg) },
+                onProgress = { done, total ->
+                    _readerState.update { it.copy(audioJobStatus = "MP3 파일 생성 중... ($done/$total 문장)") }
+                }
+            )
+            result.onSuccess { mp3File ->
+                _readerState.update { it.copy(audioJobStatus = "MP3 생성 완료: ${mp3File.name}") }
+                runCatching {
+                    val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", mp3File)
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "audio/mpeg"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, doc.title)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    val chooser = Intent.createChooser(shareIntent, "MP3 오디오 파일 공유 · 저장").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    app.startActivity(chooser)
+                }
+            }.onFailure { err ->
+                _readerState.update { it.copy(audioJobStatus = "MP3 내보내기 실패: ${err.message ?: "네트워크를 확인해 주세요."}") }
+            }
+        }
+    }
+
+    fun clearAudioJobStatus() {
+        _readerState.update { it.copy(audioJobStatus = null) }
+    }
+
+    fun switchToOfflineSystemTts() {
+        updateTtsSettings {
+            it.copy(
+                enginePackage = null,
+                koreanVoiceName = null,
+                englishVoiceName = null
+            )
+        }
+        ttsManager.clearStatusMessage()
+    }
+
+    fun onFootnoteChipClicked(footnoteNumber: String) {
+        val doc = _readerState.value.openDocument ?: return
+        val fn: FootnoteItem = doc.footnotes[footnoteNumber] ?: return
+        val lang = SmartTextProcessor.detectLanguage(fn.text)
+        val processed = SmartTextProcessor.processForSpeech(fn.text, filterConfig.value, lang)
+        val spoken = if (ttsSettings.value.announceFootnoteCue) {
+            if (lang.localeTag.startsWith("ko")) "각주 ${fn.number}번. $processed"
+            else "Footnote ${fn.number}. $processed"
+        } else {
+            processed
+        }
+        ttsManager.speakFootnoteOnce(fn, spoken, lang)
+    }
+
+    fun dismissFootnoteCard() = ttsManager.dismissActiveFootnote()
+    fun previewVoice(option: VoiceOption) = ttsManager.previewVoice(option)
+    fun clearMessages() {
+        _readerState.update { it.copy(errorMessage = null) }
+        ttsManager.clearStatusMessage()
+    }
+
+    fun setShowSettingsSheet(show: Boolean) {
+        _readerState.update { it.copy(showSettingsSheet = show) }
+    }
+
+    fun setShowAnnotationsSheet(show: Boolean) {
+        _readerState.update { it.copy(showAnnotationsSheet = show) }
+    }
+
+    fun toggleViewMode() {
+        _readerState.update {
+            val next = if (it.viewMode == ReaderViewMode.REFLOW) ReaderViewMode.ORIGINAL else ReaderViewMode.REFLOW
+            settingsRepository.setPreferredViewMode(next)
+            it.copy(viewMode = next, isCropEditMode = false)
+        }
+    }
+
+    fun setCropEditMode(enabled: Boolean) {
+        _readerState.update { it.copy(isCropEditMode = enabled) }
+    }
+
+    fun saveCropMargins(margins: CropMargins) {
+        val doc = _readerState.value.openDocument ?: return
+        val entity = _readerState.value.openEntity ?: return
+        viewModelScope.launch {
+            documentRepository.saveCropMargins(doc.id, margins)
+            _readerState.update { it.copy(isCropEditMode = false) }
+            openDocument(entity)
+        }
+    }
+
+    fun openNoteDialogForSegment(segment: SpeechSegment) {
+        _readerState.update { it.copy(noteTargetSegment = segment) }
+    }
+
+    fun dismissNoteDialog() {
+        _readerState.update { it.copy(noteTargetSegment = null) }
+    }
+
+    fun captureCurrentSentenceHighlight() {
+        val doc = _readerState.value.openDocument ?: return
+        val seg = _readerState.value.segments.getOrNull(playbackState.value.currentSegmentIndex) ?: return
+        viewModelScope.launch {
+            annotationDao.insert(
+                AnnotationEntity(
+                    documentId = doc.id,
+                    paragraphIndex = seg.paragraphIndex,
+                    sentenceIndex = seg.sentenceIndexInParagraph,
+                    quoteText = seg.displayText,
+                    colorName = HighlightColor.YELLOW.name
+                )
+            )
+        }
+    }
+
+    fun saveAnnotation(segment: SpeechSegment, color: HighlightColor, noteText: String?) {
+        val doc = _readerState.value.openDocument ?: return
+        viewModelScope.launch {
+            annotationDao.insert(
+                AnnotationEntity(
+                    documentId = doc.id,
+                    paragraphIndex = segment.paragraphIndex,
+                    sentenceIndex = segment.sentenceIndexInParagraph,
+                    quoteText = segment.displayText,
+                    colorName = color.name,
+                    noteText = noteText?.trim()?.takeIf { it.isNotEmpty() }
+                )
+            )
+            _readerState.update { it.copy(noteTargetSegment = null) }
+        }
+    }
+
+    fun deleteAnnotation(item: AnnotationItem) {
+        viewModelScope.launch {
+            item.voiceMemoPath?.let { path -> runCatching { File(path).delete() } }
+            annotationDao.deleteById(item.id)
+        }
+    }
+
+    fun toggleVoiceMemoRecording() {
+        val doc = _readerState.value.openDocument ?: return
+        if (voiceMemoState.value.isRecording) {
+            val result = voiceMemoManager.stopRecording()
+            val anchor = voiceMemoAnchorSegment ?: _readerState.value.segments.getOrNull(playbackState.value.currentSegmentIndex)
+            if (result != null && anchor != null) {
+                val (path, durationMs) = result
+                viewModelScope.launch {
+                    annotationDao.insert(
+                        AnnotationEntity(
+                            documentId = doc.id,
+                            paragraphIndex = anchor.paragraphIndex,
+                            sentenceIndex = anchor.sentenceIndexInParagraph,
+                            quoteText = anchor.displayText,
+                            colorName = HighlightColor.BLUE.name,
+                            voiceMemoPath = path,
+                            voiceDurationMs = durationMs
+                        )
+                    )
+                }
+            }
+            if (resumeTtsAfterVoiceMemo) {
+                ttsManager.togglePlayPause()
+            }
+            voiceMemoAnchorSegment = null
+            resumeTtsAfterVoiceMemo = false
+        } else {
+            resumeTtsAfterVoiceMemo = playbackState.value.isPlaying
+            if (resumeTtsAfterVoiceMemo) {
+                ttsManager.pause()
+            }
+            voiceMemoAnchorSegment = _readerState.value.segments.getOrNull(playbackState.value.currentSegmentIndex)
+            voiceMemoManager.startRecording()
+        }
+    }
+
+    fun togglePlayVoiceMemo(item: AnnotationItem) {
+        val path = item.voiceMemoPath ?: return
+        if (playbackState.value.isPlaying) {
+            ttsManager.pause()
+        }
+        voiceMemoManager.togglePlayMemo(item.id, path)
+    }
+
+    fun shareMarkdownExport() {
+        val doc = _readerState.value.openDocument ?: return
+        val md = MarkdownExporter.export(doc, currentAnnotations.value)
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/markdown"
+            putExtra(Intent.EXTRA_SUBJECT, "${doc.title} - 글숨 노트")
+            putExtra(Intent.EXTRA_TEXT, md)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(sendIntent, "Markdown 메모 내보내기").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        getApplication<Application>().startActivity(chooser)
+    }
+
+    fun cycleFootnoteMode() {
+        val modes = FootnoteMode.entries
+        val current = ttsSettings.value.footnoteMode
+        val next = modes[(modes.indexOf(current) + 1) % modes.size]
+        settingsRepository.updateFootnoteMode(next)
+    }
+
+    fun setFootnoteMode(mode: FootnoteMode) = settingsRepository.updateFootnoteMode(mode)
+
+    fun cycleThemeMode() = settingsRepository.cycleThemeMode()
+    fun setThemeMode(mode: ReaderThemeMode) = settingsRepository.setThemeMode(mode)
+    fun setFontSizeSp(size: Float) = settingsRepository.setFontSizeSp(size)
+
+    fun updateTtsSettings(transform: (TtsSettings) -> TtsSettings) {
+        settingsRepository.updateTtsSettings(transform)
+    }
+
+    fun updateFilterConfig(transform: (SmartFilterConfig) -> SmartFilterConfig) {
+        settingsRepository.updateFilterConfig(transform)
+    }
+
+    fun addPronunciationRule(pattern: String, replacement: String, isRegex: Boolean = false) {
+        if (pattern.isBlank()) return
+        viewModelScope.launch {
+            pronunciationDao.insert(
+                PronunciationRuleEntity(
+                    pattern = pattern.trim(),
+                    replacement = replacement.trim(),
+                    isRegex = isRegex,
+                    enabled = true
+                )
+            )
+        }
+    }
+
+    fun deletePronunciationRule(rule: PronunciationRule) {
+        viewModelScope.launch {
+            pronunciationDao.delete(
+                PronunciationRuleEntity(
+                    id = rule.id,
+                    pattern = rule.pattern,
+                    replacement = rule.replacement,
+                    isRegex = rule.isRegex,
+                    enabled = rule.enabled
+                )
+            )
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean) {
+        if (_updateState.value is UpdateUiState.Downloading) return
+        updateCheckJob?.cancel()
+        updateCheckJob = viewModelScope.launch {
+            if (manual) {
+                _updateState.value = UpdateUiState.Checking
+            }
+            val result = appUpdateManager.checkLatestRelease()
+            result.onSuccess { checkResult ->
+                when (checkResult) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        val skippedTag = settingsRepository.getSkippedUpdateTag()
+                        if (!manual && skippedTag == checkResult.info.versionTag) {
+                            _updateState.value = UpdateUiState.Idle
+                        } else {
+                            _updateState.value = UpdateUiState.Available(
+                                currentVersion = currentVersionName,
+                                info = checkResult.info,
+                                showDialog = manual
+                            )
+                        }
+                    }
+
+                    UpdateCheckResult.UpToDate -> {
+                        _updateState.value = if (manual) {
+                            UpdateUiState.UpToDate(
+                                currentVersion = currentVersionName,
+                                message = "현재 최신 버전(v$currentVersionName)을 사용 중입니다.",
+                                showDialog = true
+                            )
+                        } else {
+                            UpdateUiState.Idle
+                        }
+                    }
+
+                    UpdateCheckResult.NoReleasePublished -> {
+                        _updateState.value = if (manual) {
+                            UpdateUiState.UpToDate(
+                                currentVersion = currentVersionName,
+                                message = "현재 최신 버전(v$currentVersionName)입니다. 아직 GitHub에 새 릴리스가 등록되지 않았습니다.",
+                                showDialog = true
+                            )
+                        } else {
+                            UpdateUiState.Idle
+                        }
+                    }
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) return@onFailure
+                _updateState.value = if (manual) {
+                    UpdateUiState.Error(
+                        message = err.message ?: "업데이트 확인 중 네트워크 오류가 발생했습니다.",
+                        releasePageUrl = appUpdateManager.releasesPageUrl,
+                        showDialog = true
+                    )
+                } else {
+                    UpdateUiState.Idle
+                }
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        val current = _updateState.value
+        if (current is UpdateUiState.Available) {
+            _updateState.value = current.copy(showDialog = true)
+        } else {
+            checkForUpdates(manual = true)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        when (val current = _updateState.value) {
+            is UpdateUiState.Available -> _updateState.value = current.copy(showDialog = false)
+            is UpdateUiState.UpToDate,
+            is UpdateUiState.Error,
+            is UpdateUiState.ReadyToInstall -> _updateState.value = UpdateUiState.Idle
+            else -> Unit
+        }
+    }
+
+    fun skipUpdateVersion(versionTag: String) {
+        settingsRepository.setSkippedUpdateTag(versionTag)
+        _updateState.value = UpdateUiState.Idle
+    }
+
+    fun startUpdateDownload(info: AppUpdateInfo) {
+        if (info.apkDownloadUrl.isNullOrBlank()) {
+            openReleasePage(info.releasePageUrl)
+            return
+        }
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            _updateState.value = UpdateUiState.Downloading(
+                info = info,
+                downloadedBytes = 0L,
+                totalBytes = info.apkSizeBytes
+            )
+            val result = appUpdateManager.downloadApk(info) { downloaded, total ->
+                _updateState.value = UpdateUiState.Downloading(
+                    info = info,
+                    downloadedBytes = downloaded,
+                    totalBytes = total
+                )
+            }
+            result.onSuccess { apkFile ->
+                val canInstall = appUpdateManager.canRequestPackageInstalls()
+                _updateState.value = UpdateUiState.ReadyToInstall(
+                    info = info,
+                    apkFile = apkFile,
+                    needsInstallPermission = !canInstall
+                )
+                if (canInstall) {
+                    launchApkInstaller(apkFile)
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) {
+                    _updateState.value = UpdateUiState.Available(
+                        currentVersion = currentVersionName,
+                        info = info,
+                        showDialog = false
+                    )
+                } else {
+                    _updateState.value = UpdateUiState.Error(
+                        message = err.message ?: "APK 다운로드에 실패했습니다.",
+                        releasePageUrl = info.releasePageUrl,
+                        showDialog = true
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+    }
+
+    fun proceedToInstallUpdate() {
+        val ready = _updateState.value as? UpdateUiState.ReadyToInstall ?: return
+        if (!ready.apkFile.exists()) {
+            _updateState.value = UpdateUiState.Error(
+                message = "다운로드된 설치 파일을 찾을 수 없습니다. 다시 시도해 주세요.",
+                releasePageUrl = ready.info.releasePageUrl,
+                showDialog = true
+            )
+            return
+        }
+        val app = getApplication<Application>()
+        if (!appUpdateManager.canRequestPackageInstalls()) {
+            _updateState.value = ready.copy(needsInstallPermission = true)
+            runCatching { app.startActivity(appUpdateManager.buildInstallPermissionIntent()) }
+        } else {
+            _updateState.value = ready.copy(needsInstallPermission = false)
+            launchApkInstaller(ready.apkFile)
+        }
+    }
+
+    fun onAppResumed() {
+        val ready = _updateState.value as? UpdateUiState.ReadyToInstall ?: return
+        if (ready.needsInstallPermission && appUpdateManager.canRequestPackageInstalls()) {
+            _updateState.value = ready.copy(needsInstallPermission = false)
+            if (ready.apkFile.exists()) {
+                launchApkInstaller(ready.apkFile)
+            }
+        }
+    }
+
+    fun openReleasePage(url: String = appUpdateManager.releasesPageUrl) {
+        val app = getApplication<Application>()
+        runCatching { app.startActivity(appUpdateManager.buildOpenReleasesPageIntent(url)) }
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        val app = getApplication<Application>()
+        runCatching {
+            app.startActivity(appUpdateManager.buildInstallApkIntent(apkFile))
+        }.onFailure { err ->
+            val currentInfo = (_updateState.value as? UpdateUiState.ReadyToInstall)?.info
+            _updateState.value = UpdateUiState.Error(
+                message = "설치 화면을 열지 못했습니다: ${err.message ?: "알 수 없는 오류"}",
+                releasePageUrl = currentInfo?.releasePageUrl ?: appUpdateManager.releasesPageUrl,
+                showDialog = true
+            )
+        }
+    }
+
+    private fun rebuildQueueIfOpen(tts: TtsSettings, filter: SmartFilterConfig) {
+        val doc = _readerState.value.openDocument ?: return
+        val currentSeg = _readerState.value.segments.getOrNull(playbackState.value.currentSegmentIndex)
+        val anchorParagraph = currentSeg?.paragraphIndex ?: 0
+        val anchorSentence = currentSeg?.sentenceIndexInParagraph ?: 0
+
+        val rebuilt = SpeechQueueBuilder.buildQueue(
+            document = doc,
+            footnoteMode = tts.footnoteMode,
+            filterConfig = filter,
+            announceFootnoteCue = tts.announceFootnoteCue
+        )
+        if (rebuilt == _readerState.value.segments) return
+
+        val mappedIndex = rebuilt.indexOfFirst {
+            it.paragraphIndex == anchorParagraph && it.sentenceIndexInParagraph == anchorSentence && !it.isFootnote
+        }.takeIf { it >= 0 }
+            ?: rebuilt.indexOfFirst { it.paragraphIndex >= anchorParagraph }.takeIf { it >= 0 }
+            ?: 0
+
+        _readerState.update { it.copy(segments = rebuilt) }
+        ttsManager.setQueue(rebuilt, doc.footnotes, startIndex = mappedIndex)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        voiceMemoManager.release()
+        ttsManager.shutdown()
+    }
+}

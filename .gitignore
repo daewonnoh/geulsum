@@ -1,0 +1,23 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+app/build/
+captures/
+*.ap_
+*.dex
+*.class
+
+# Local configuration & signing secrets (절대 Git에 커밋하지 마세요)
+local.properties
+keystore.properties
+signing/
+*.jks
+*.keystore
+
+# Release output folder
+dist/
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
