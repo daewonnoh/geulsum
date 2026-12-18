@@ -700,50 +700,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startUpdateDownload(info: AppUpdateInfo) {
-        if (info.apkDownloadUrl.isNullOrBlank()) {
-            openReleasePage(info.releasePageUrl)
-            return
-        }
-        updateDownloadJob?.cancel()
-        updateDownloadJob = viewModelScope.launch {
-            _updateState.value = UpdateUiState.Downloading(
-                info = info,
-                downloadedBytes = 0L,
-                totalBytes = info.apkSizeBytes
-            )
-            val result = appUpdateManager.downloadApk(info) { downloaded, total ->
-                _updateState.value = UpdateUiState.Downloading(
-                    info = info,
-                    downloadedBytes = downloaded,
-                    totalBytes = total
-                )
-            }
-            result.onSuccess { apkFile ->
-                val canInstall = appUpdateManager.canRequestPackageInstalls()
-                _updateState.value = UpdateUiState.ReadyToInstall(
-                    info = info,
-                    apkFile = apkFile,
-                    needsInstallPermission = !canInstall
-                )
-                if (canInstall) {
-                    launchApkInstaller(apkFile)
-                }
-            }.onFailure { err ->
-                if (err is CancellationException) {
-                    _updateState.value = UpdateUiState.Available(
-                        currentVersion = currentVersionName,
-                        info = info,
-                        showDialog = false
-                    )
-                } else {
-                    _updateState.value = UpdateUiState.Error(
-                        message = err.message ?: "APK 다운로드에 실패했습니다.",
-                        releasePageUrl = info.releasePageUrl,
-                        showDialog = true
-                    )
-                }
-            }
-        }
+        val targetUrl = info.apkDownloadUrl?.takeIf { it.isNotBlank() } ?: info.releasePageUrl
+        openReleasePage(targetUrl)
+        _updateState.value = UpdateUiState.Idle
     }
 
     fun cancelUpdateDownload() {
@@ -753,51 +712,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun proceedToInstallUpdate() {
         val ready = _updateState.value as? UpdateUiState.ReadyToInstall ?: return
-        if (!ready.apkFile.exists()) {
-            _updateState.value = UpdateUiState.Error(
-                message = "다운로드된 설치 파일을 찾을 수 없습니다. 다시 시도해 주세요.",
-                releasePageUrl = ready.info.releasePageUrl,
-                showDialog = true
-            )
-            return
-        }
-        val app = getApplication<Application>()
-        if (!appUpdateManager.canRequestPackageInstalls()) {
-            _updateState.value = ready.copy(needsInstallPermission = true)
-            runCatching { app.startActivity(appUpdateManager.buildInstallPermissionIntent()) }
-        } else {
-            _updateState.value = ready.copy(needsInstallPermission = false)
-            launchApkInstaller(ready.apkFile)
-        }
+        openReleasePage(ready.info.releasePageUrl)
+        _updateState.value = UpdateUiState.Idle
     }
 
     fun onAppResumed() {
-        val ready = _updateState.value as? UpdateUiState.ReadyToInstall ?: return
-        if (ready.needsInstallPermission && appUpdateManager.canRequestPackageInstalls()) {
-            _updateState.value = ready.copy(needsInstallPermission = false)
-            if (ready.apkFile.exists()) {
-                launchApkInstaller(ready.apkFile)
-            }
-        }
+        // 브라우저 기반 업데이트 방식으로 전환됨
     }
 
     fun openReleasePage(url: String = appUpdateManager.releasesPageUrl) {
         val app = getApplication<Application>()
         runCatching { app.startActivity(appUpdateManager.buildOpenReleasesPageIntent(url)) }
-    }
-
-    private fun launchApkInstaller(apkFile: File) {
-        val app = getApplication<Application>()
-        runCatching {
-            app.startActivity(appUpdateManager.buildInstallApkIntent(apkFile))
-        }.onFailure { err ->
-            val currentInfo = (_updateState.value as? UpdateUiState.ReadyToInstall)?.info
-            _updateState.value = UpdateUiState.Error(
-                message = "설치 화면을 열지 못했습니다: ${err.message ?: "알 수 없는 오류"}",
-                releasePageUrl = currentInfo?.releasePageUrl ?: appUpdateManager.releasesPageUrl,
-                showDialog = true
-            )
-        }
     }
 
     private fun rebuildQueueIfOpen(tts: TtsSettings, filter: SmartFilterConfig) {
