@@ -286,7 +286,10 @@ fun ReaderScreen(
                                 tint = palette.ink
                             )
                         }
-                        if (document.format == DocumentFormat.PDF || document.format == DocumentFormat.DOCX) {
+                        if (document.format == DocumentFormat.PDF ||
+                            document.format == DocumentFormat.DOCX ||
+                            document.format == DocumentFormat.HWPX
+                        ) {
                             Surface(
                                 onClick = onToggleViewMode,
                                 shape = RoundedCornerShape(14.dp),
@@ -556,7 +559,9 @@ fun ReaderScreen(
                             onCancelCropEdit = onToggleCropEdit,
                             modifier = Modifier.fillMaxSize()
                         )
-                    } else if (viewMode == ReaderViewMode.ORIGINAL && document.format == DocumentFormat.DOCX) {
+                    } else if (viewMode == ReaderViewMode.ORIGINAL &&
+                        (document.format == DocumentFormat.DOCX || document.format == DocumentFormat.HWPX)
+                    ) {
                         DocxOriginalView(
                             document = document,
                             segments = segments,

@@ -33,8 +33,8 @@ android {
         applicationId = "io.github.daewonnoh.geulsum"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.9.9"
+        versionCode = 11
+        versionName = "1.0.0"
 
         buildConfigField("String", "GITHUB_OWNER", "\"daewonnoh\"")
         buildConfigField("String", "GITHUB_REPO", "\"geulsum\"")

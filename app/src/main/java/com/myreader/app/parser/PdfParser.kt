@@ -20,10 +20,12 @@ object PdfParser {
 
     data class ParseResultWithQuality(
         val document: ParsedDocument,
+        val pagesLines: List<List<PdfLineInfo>> = emptyList(),
         val totalGlyphs: Int,
         val corruptedGlyphs: Int,
         val rareUnicodeCount: Int = 0,
-        val hasRiskyKoreanCmapFont: Boolean = false
+        val hasRiskyKoreanCmapFont: Boolean = false,
+        val riskyLineCount: Int = 0
     ) {
         val needsOcrFallback: Boolean
             get() {
@@ -37,7 +39,9 @@ object PdfParser {
                 if (totalGlyphs >= 30 && (corruptedGlyphs.toFloat() / totalGlyphs.toFloat()) >= 0.025f) return true
                 // 3. 희귀 비한글/비라틴 깨진 유니코드 블록(Ⳓ, ᣪ, ጦ 등)이 3회 이상 출현
                 if (rareUnicodeCount >= 3) return true
-                // 4. 한컴 한글 특수 CMap 폰트(-90msp-RKSJ, KSCms-UHC) + 비정상 1글자 한글 끊김 과다
+                // 4. 비표준 한컴 폰트(*신명, *한양, *HCI, RKSJ 등)가 2줄 이상 사용된 경우 하이브리드 복원
+                if (riskyLineCount >= 2) return true
+                // 5. 한컴 한글 특수 CMap 폰트 + 비정상 1글자 한글 끊김 과다
                 if (hasRiskyKoreanCmapFont && hasExcessiveIsolatedHangul(allText)) return true
                 return false
             }
@@ -127,12 +131,15 @@ object PdfParser {
             localFilePath = localFilePath,
             cropMargins = cropMargins
         )
+        val riskyLineCount = allPagesLines.sumOf { page -> page.count { it.hasRiskyFont } }
         return ParseResultWithQuality(
             document = doc,
+            pagesLines = allPagesLines,
             totalGlyphs = totalGlyphs,
             corruptedGlyphs = corruptedGlyphs,
             rareUnicodeCount = rareUnicodeCount,
-            hasRiskyKoreanCmapFont = hasRiskyKoreanCmapFont
+            hasRiskyKoreanCmapFont = hasRiskyKoreanCmapFont,
+            riskyLineCount = riskyLineCount
         )
     }
 
@@ -192,7 +199,8 @@ object PdfParser {
                         bottom = maxOf(cur.bottom, next.bottom),
                         fontSize = if (cur.text.length >= next.text.length) cur.fontSize else next.fontSize,
                         superscriptRefs = combinedRefs,
-                        charRects = combinedCharRects
+                        charRects = combinedCharRects,
+                        hasRiskyFont = cur.hasRiskyFont || next.hasRiskyFont
                     )
                 } else {
                     mergedLines.add(cur)
@@ -218,20 +226,26 @@ object PdfParser {
 
         override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
             if (textPositions.isNullOrEmpty()) return
+            var lineHasRiskyFont = false
             for (tp in textPositions) {
                 totalGlyphs++
                 val fontName = runCatching { tp.font?.name.orEmpty() }.getOrDefault("")
-                if (fontName.contains("RKSJ", ignoreCase = true) ||
+                if (fontName.startsWith("*") ||
+                    fontName.contains("+*") ||
+                    fontName.contains("RKSJ", ignoreCase = true) ||
                     fontName.contains("KSCms-UHC", ignoreCase = true)
                 ) {
                     hasRiskyKoreanCmapFont = true
+                    lineHasRiskyFont = true
                 }
                 val u = tp.unicode
                 if (u.isNullOrEmpty() || u.any { it == '\uFFFD' || it in '\uE000'..'\uF8FF' || it.code < 0x20 }) {
                     corruptedGlyphs++
+                    lineHasRiskyFont = true
                 } else if (u.any { isRareCorruptedScript(it) }) {
                     rareUnicodeCount++
                     corruptedGlyphs++
+                    lineHasRiskyFont = true
                 }
             }
             val normalizedRaw = text?.let { Normalizer.normalize(it, Normalizer.Form.NFC) }?.trim() ?: return
@@ -326,7 +340,8 @@ object PdfParser {
                     bottom = bottom,
                     fontSize = medianFont,
                     superscriptRefs = superscriptRefs,
-                    charRects = charRects
+                    charRects = charRects,
+                    hasRiskyFont = lineHasRiskyFont
                 )
             )
         }

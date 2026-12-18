@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 enum class DocumentFormat {
     PDF,
     DOCX,
+    HWPX,
     SAMPLE
 }
 

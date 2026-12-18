@@ -21,7 +21,8 @@ data class PdfLineInfo(
     val bottom: Float,
     val fontSize: Float,
     val superscriptRefs: List<FootnoteRef> = emptyList(),
-    val charRects: List<TextRect?> = emptyList()
+    val charRects: List<TextRect?> = emptyList(),
+    val hasRiskyFont: Boolean = false
 )
 
 /**
@@ -81,14 +82,18 @@ object PdfLayoutAnalyzer {
                 val isRepeatedRunning = isTopOrBottomZone &&
                     line.fontSize <= bodyFontSize * 0.96f &&
                     normalizeRunningKey(t) in repeatedRunningKeys
-                val isJournalHeader = line.top < 0.145f &&
-                    t.length <= 65 &&
+                val isLargeTitle = line.fontSize >= bodyFontSize * 1.15f
+                val isJournalHeader = !isLargeTitle && line.top < 0.145f &&
+                    t.length <= 80 &&
                     line.fontSize <= bodyFontSize * 0.94f &&
-                    journalHeaderRegex.containsMatchIn(t)
+                    (journalHeaderRegex.containsMatchIn(t) ||
+                        t.contains("doi.org", ignoreCase = true) ||
+                        t.contains("http://", ignoreCase = true) ||
+                        t.contains("https://", ignoreCase = true))
 
                 if (outsideCrop) true
                 else if (t.isEmpty()) true
-                else if (isRepeatedRunning || isJournalHeader) true
+                else if (!isLargeTitle && (isRepeatedRunning || isJournalHeader)) true
                 else if (line.bottom > 0.91f && (pageNumberRegex.matches(t) || t.length <= 6)) true
                 else if (line.top < 0.065f && t.length <= 55 && line.fontSize <= bodyFontSize * 0.95f) true
                 else false

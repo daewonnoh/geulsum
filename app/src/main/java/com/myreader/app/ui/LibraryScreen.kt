@@ -147,17 +147,12 @@ fun LibraryScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
-                    filePickerLauncher.launch(
-                        arrayOf(
-                            "application/pdf",
-                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                        )
-                    )
+                    filePickerLauncher.launch(arrayOf("*/*"))
                 },
                 containerColor = palette.accent,
                 contentColor = palette.onAccent,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("PDF · DOCX 불러오기", fontWeight = FontWeight.SemiBold) }
+                text = { Text("PDF · DOCX · HWPX 불러오기", fontWeight = FontWeight.SemiBold) }
             )
         }
     ) { innerPadding ->
@@ -203,6 +198,22 @@ fun LibraryScreen(
                             ContinueReadingHeroCard(
                                 doc = heroDoc,
                                 onClick = { onOpenDocument(heroDoc) }
+                            )
+                        }
+                    }
+                    item(key = "format_tip") {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.footnoteSurface,
+                            border = BorderStroke(1.dp, palette.footnoteBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "팁 · 직접 작성한 원고(DOCX · HWPX)를 올리시면 PDF보다 원문·각주·표가 100% 정확하게 인식됩니다.",
+                                fontSize = 12.sp,
+                                color = palette.ink,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
                     }
@@ -280,7 +291,7 @@ private fun DocumentCard(
                     Icon(
                         imageVector = when (format) {
                             DocumentFormat.PDF -> Icons.Default.PictureAsPdf
-                            DocumentFormat.DOCX -> Icons.Default.Description
+                            DocumentFormat.DOCX, DocumentFormat.HWPX -> Icons.Default.Description
                             DocumentFormat.SAMPLE -> Icons.Default.Headphones
                         },
                         contentDescription = null,
@@ -300,6 +311,7 @@ private fun DocumentCard(
                                 text = when (format) {
                                     DocumentFormat.PDF -> "PDF · ${doc.pageCount}p"
                                     DocumentFormat.DOCX -> "DOCX"
+                                    DocumentFormat.HWPX -> "HWPX"
                                     DocumentFormat.SAMPLE -> "체험 샘플"
                                 },
                                 color = palette.accent,

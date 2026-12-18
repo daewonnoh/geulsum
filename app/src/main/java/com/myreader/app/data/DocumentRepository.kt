@@ -10,6 +10,7 @@ import com.myreader.app.model.ParagraphBlock
 import com.myreader.app.model.ParsedDocument
 import com.myreader.app.model.TocEntry
 import com.myreader.app.parser.DocxParser
+import com.myreader.app.parser.HwpxParser
 import com.myreader.app.parser.PdfOcrParser
 import com.myreader.app.parser.PdfParser
 import com.myreader.app.parser.SamplePaperProvider
@@ -59,15 +60,25 @@ class DocumentRepository(
         runCatching {
             val displayName = queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}"
             val mimeType = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+            val lowerName = displayName.lowercase()
             val format = when {
-                displayName.lowercase().endsWith(".docx") || mimeType.contains("wordprocessingml") -> DocumentFormat.DOCX
-                displayName.lowercase().endsWith(".pdf") || mimeType.contains("pdf") -> DocumentFormat.PDF
-                else -> throw IllegalArgumentException("PDF 또는 DOCX 파일만 지원합니다: $displayName")
+                lowerName.endsWith(".hwpx") || mimeType.contains("hwpx") || mimeType.contains("hwp+zip") -> DocumentFormat.HWPX
+                lowerName.endsWith(".hwp") -> throw IllegalArgumentException(
+                    "구형 HWP 파일은 한글(HWP)에서 '다른 이름으로 저장 → HWPX(한글 표준 문서)'로 저장한 뒤 불러오시면 100% 정확하게 읽을 수 있습니다."
+                )
+                lowerName.endsWith(".docx") || mimeType.contains("wordprocessingml") -> DocumentFormat.DOCX
+                lowerName.endsWith(".pdf") || mimeType.contains("pdf") -> DocumentFormat.PDF
+                else -> throw IllegalArgumentException("PDF, DOCX 또는 HWPX 파일만 지원합니다: $displayName")
             }
 
             val docId = UUID.randomUUID().toString()
             val docsDir = File(context.filesDir, "documents").apply { mkdirs() }
-            val ext = if (format == DocumentFormat.PDF) "pdf" else "docx"
+            val ext = when (format) {
+                DocumentFormat.PDF -> "pdf"
+                DocumentFormat.DOCX -> "docx"
+                DocumentFormat.HWPX -> "hwpx"
+                DocumentFormat.SAMPLE -> "txt"
+            }
             val destFile = File(docsDir, "$docId.$ext")
 
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -113,7 +124,7 @@ class DocumentRepository(
             } ?: CropMargins()
 
             if (format == DocumentFormat.PDF) {
-                val cacheFile = File(ocrCacheDir, "${entity.id}_v2.json")
+                val cacheFile = File(ocrCacheDir, "${entity.id}_v3.json")
                 if (!forceOcr && cacheFile.exists()) {
                     val cached = runCatching {
                         val payload = cacheJson.decodeFromString<CachedOcrPayload>(cacheFile.readText())
@@ -132,7 +143,17 @@ class DocumentRepository(
                 }
 
                 if (forceOcr) {
-                    val ocrDoc = PdfOcrParser.parse(file, entity.id, entity.title, crop, onOcrProgress)
+                    val qualityResult = runCatching {
+                        PdfParser.parseWithQuality(file, entity.id, entity.title, crop)
+                    }.getOrNull()
+                    val ocrDoc = PdfOcrParser.parseHybrid(
+                        file = file,
+                        documentId = entity.id,
+                        title = entity.title,
+                        pdfBoxPagesLines = qualityResult?.pagesLines,
+                        cropMargins = crop,
+                        onProgress = onOcrProgress
+                    )
                     saveOcrCache(cacheFile, ocrDoc)
                     return@runCatching ocrDoc
                 }
@@ -140,7 +161,14 @@ class DocumentRepository(
                 val qualityResult = PdfParser.parseWithQuality(file, entity.id, entity.title, crop)
                 if (qualityResult.needsOcrFallback) {
                     val ocrDoc = runCatching {
-                        PdfOcrParser.parse(file, entity.id, entity.title, crop, onOcrProgress)
+                        PdfOcrParser.parseHybrid(
+                            file = file,
+                            documentId = entity.id,
+                            title = entity.title,
+                            pdfBoxPagesLines = qualityResult.pagesLines,
+                            cropMargins = crop,
+                            onProgress = onOcrProgress
+                        )
                     }.getOrNull()
                     if (ocrDoc != null && ocrDoc.paragraphs.isNotEmpty()) {
                         saveOcrCache(cacheFile, ocrDoc)
@@ -169,6 +197,7 @@ class DocumentRepository(
     suspend fun clearOcrCache(docId: String) = withContext(Dispatchers.IO) {
         runCatching { File(ocrCacheDir, "$docId.json").delete() }
         runCatching { File(ocrCacheDir, "${docId}_v2.json").delete() }
+        runCatching { File(ocrCacheDir, "${docId}_v3.json").delete() }
     }
 
     suspend fun saveProgress(docId: String, segmentIndex: Int, totalSegments: Int) = withContext(Dispatchers.IO) {
@@ -181,6 +210,7 @@ class DocumentRepository(
         }
         runCatching { File(ocrCacheDir, "${entity.id}.json").delete() }
         runCatching { File(ocrCacheDir, "${entity.id}_v2.json").delete() }
+        runCatching { File(ocrCacheDir, "${entity.id}_v3.json").delete() }
         documentDao.deleteById(entity.id)
     }
 
@@ -206,6 +236,9 @@ class DocumentRepository(
         return when (format) {
             DocumentFormat.DOCX -> file.inputStream().use {
                 DocxParser.parse(it, docId, title, file.absolutePath)
+            }
+            DocumentFormat.HWPX -> file.inputStream().use {
+                HwpxParser.parse(it, docId, title, file.absolutePath)
             }
             DocumentFormat.PDF -> PdfParser.parse(file, docId, title, cropMargins)
             DocumentFormat.SAMPLE -> SamplePaperProvider.createSamplePaper()
