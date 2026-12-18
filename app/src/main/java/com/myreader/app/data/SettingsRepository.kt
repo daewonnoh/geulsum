@@ -96,8 +96,8 @@ class SettingsRepository(context: Context) {
     }
 
     private fun loadViewMode(): ReaderViewMode {
-        val raw = prefs.getString(KEY_VIEW_MODE, null) ?: return ReaderViewMode.REFLOW
-        return runCatching { ReaderViewMode.valueOf(raw) }.getOrDefault(ReaderViewMode.REFLOW)
+        val raw = prefs.getString(KEY_VIEW_MODE, null) ?: return ReaderViewMode.ORIGINAL
+        return runCatching { ReaderViewMode.valueOf(raw) }.getOrDefault(ReaderViewMode.ORIGINAL)
     }
 
     companion object {
