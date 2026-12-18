@@ -989,9 +989,10 @@ class MyReaderTtsManager(
             discovered[pkg] = TtsEngineInfo(pkg, label)
         }
 
-        // 삼성 TTS 패키지 직접 확인
+        // 삼성 TTS 패키지 직접 확인 (삼성 기기에서는 항상 노출 보장)
         if (!discovered.containsKey("com.samsung.SMT")) {
-            val hasSamsung = runCatching { pm.getPackageInfo("com.samsung.SMT", 0) }.isSuccess
+            val hasSamsung = runCatching { pm.getPackageInfo("com.samsung.SMT", 0) }.isSuccess ||
+                android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)
             if (hasSamsung) {
                 discovered["com.samsung.SMT"] = TtsEngineInfo("com.samsung.SMT", "삼성 TTS")
             }
