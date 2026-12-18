@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>글숨 (Geulsum) · 논문을 소리내 읽습니다.</title>
   <meta name="description" content="학술 논문 특화 안드로이드 무료 음성 리더 글숨. 각주 3모드, 한·영 자동 성우 전환, 한자 병기·내주 인용 스마트 필터, PDF·DOCX 원본 뷰와 형광펜·음성 메모를 지원합니다." />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <meta property="og:title" content="글숨 (Geulsum) · 논문을 소리내 읽습니다." />
+  <meta property="og:description" content="학술 논문 특화 안드로이드 무료 음성 리더 글숨" />
+  <meta property="og:image" content="https://daewonnoh.github.io/geulsum/assets/icon.png" />
   <style>
     :root {
       --bg: #f6f1e7;
@@ -61,11 +66,41 @@
       color: var(--ink);
       text-decoration: none;
     }
-    .brand-bar {
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      object-fit: cover;
+      box-shadow: 0 2px 8px rgba(55, 48, 163, 0.22);
+      border: 1px solid var(--border);
+    }
+    .hero-icon-wrap {
+      display: inline-flex;
+      padding: 6px;
+      border-radius: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 36px rgba(55, 48, 163, 0.16), 0 4px 12px rgba(0, 0, 0, 0.06);
+      margin-bottom: 20px;
+    }
+    .hero-icon {
+      width: 88px;
+      height: 88px;
+      border-radius: 22px;
+      display: block;
+      object-fit: cover;
+    }
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .footer-icon {
       width: 28px;
-      height: 4px;
-      border-radius: 99px;
-      background: var(--prism);
+      height: 28px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--border);
     }
     .nav-links {
       display: flex;
@@ -259,7 +294,7 @@
   <header>
     <div class="container nav">
       <a href="#" class="brand">
-        <span class="brand-bar"></span>
+        <img src="assets/icon.png" alt="글숨 앱 아이콘" class="brand-icon" />
         <span>글숨</span>
       </a>
       <nav class="nav-links">
@@ -272,7 +307,12 @@
 
   <main class="container">
     <section class="hero">
-      <span class="badge" id="version-badge">Android · 무료 학술 논문 음성 리더</span>
+      <div class="hero-icon-wrap">
+        <img src="assets/icon.png" alt="글숨 앱 아이콘" class="hero-icon" />
+      </div>
+      <div>
+        <span class="badge" id="version-badge">Android · 무료 학술 논문 음성 리더</span>
+      </div>
       <h1>글숨</h1>
       <div class="slogan">논문을 소리내 읽습니다.</div>
       <p>
@@ -353,9 +393,12 @@
     </section>
 
     <footer>
-      <div>
-        <strong>글숨 · 논문을 소리내 읽습니다.</strong><br />
-        제작 · 성균관대학교 국어국문학과 노대원 교수
+      <div class="footer-brand">
+        <img src="assets/icon.png" alt="글숨" class="footer-icon" />
+        <div>
+          <strong>글숨 · 논문을 소리내 읽습니다.</strong><br />
+          제작 · 성균관대학교 국어국문학과 노대원 교수
+        </div>
       </div>
       <div>
         <a href="mailto:novum@skku.edu">novum@skku.edu</a> ·
