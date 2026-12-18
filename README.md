@@ -120,10 +120,10 @@ app/src/main/java/com/myreader/app/
 
 ---
 
-## 제작 및 저작권
+## 제작 및 저작권 안내
 
-- **제작**: 성균관대학교 국어국문학과 노대원 교수
-- **이메일**: [novum@skku.edu](mailto:novum@skku.edu)
-- **웹사이트**: [https://daewonnoh.github.io/](https://daewonnoh.github.io/)
-
-이 저장소는 소스 코드를 공개하고 있으나 별도의 오픈소스 라이선스를 부여하지 않습니다. (All Rights Reserved)
+- **제작**: 성균관대학교 국어국문학과 노대원 교수 ([novum@skku.edu](mailto:novum@skku.edu) · [daewonnoh.github.io](https://daewonnoh.github.io/))
+- **앱 사용**: 글숨(Geulsum) APK는 연구자·학생 등 누구나 **무료**로 설치하여 사용할 수 있습니다.
+- **소스 코드**: 투명성 확보와 학습·연구 목적의 열람을 위해 소스 코드를 공개합니다.
+- **라이선스**: 별도의 오픈소스 라이선스를 부여하지 않습니다(**All Rights Reserved**). 제작자의 사전 서면 허가 없는 상업적 이용, 코드 복제 기반의 무단 재배포 및 앱 스토어 등록을 금합니다.
+- **협업 및 문의**: 기능 개선 제안, 연구 협업, 라이선스 관련 문의는 [novum@skku.edu](mailto:novum@skku.edu)로 연락해 주세요.
