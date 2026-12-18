@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
                         documents = documents,
                         themeMode = themeMode,
                         isLoading = readerState.isLoadingDocument,
+                        loadingMessage = readerState.loadingMessage,
                         errorMessage = readerState.errorMessage,
                         currentVersionName = vm.currentVersionName,
                         updateState = updateState,

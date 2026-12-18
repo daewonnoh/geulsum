@@ -57,6 +57,7 @@ import java.io.File
 
 data class ReaderUiState(
     val isLoadingDocument: Boolean = false,
+    val loadingMessage: String? = null,
     val openDocument: ParsedDocument? = null,
     val openEntity: DocumentEntity? = null,
     val segments: List<SpeechSegment> = emptyList(),
@@ -234,8 +235,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openDocument(entity: DocumentEntity) {
         viewModelScope.launch {
-            _readerState.update { it.copy(isLoadingDocument = true, errorMessage = null) }
-            val result = documentRepository.loadParsedDocument(entity)
+            _readerState.update {
+                it.copy(
+                    isLoadingDocument = true,
+                    loadingMessage = "문서와 각주 구조를 분석하는 중...",
+                    errorMessage = null
+                )
+            }
+            val result = documentRepository.loadParsedDocument(
+                entity = entity,
+                onOcrProgress = { page, total ->
+                    _readerState.update {
+                        it.copy(loadingMessage = "폰트 인코딩 손상 감지 · 한글 OCR 복원 중 ($page/$total 페이지)")
+                    }
+                }
+            )
             result.onSuccess { parsed ->
                 val queue = SpeechQueueBuilder.buildQueue(
                     document = parsed,
@@ -251,6 +265,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _readerState.update {
                     it.copy(
                         isLoadingDocument = false,
+                        loadingMessage = null,
                         openDocument = parsed,
                         openEntity = entity,
                         segments = queue,
@@ -265,6 +280,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _readerState.update {
                     it.copy(
                         isLoadingDocument = false,
+                        loadingMessage = null,
                         errorMessage = err.message ?: "문서를 열 수 없습니다."
                     )
                 }

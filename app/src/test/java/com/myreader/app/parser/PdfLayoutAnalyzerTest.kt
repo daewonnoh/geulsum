@@ -75,4 +75,35 @@ class PdfLayoutAnalyzerTest {
         assertTrue(doc.paragraphs.any { p -> p.footnoteRefs.any { it.number == "*" } })
         assertTrue(doc.paragraphs.any { p -> p.footnoteRefs.any { it.number == "**" } })
     }
+
+    @Test
+    fun removesRepeatedJournalHeadersAndMergesCrossPageParagraph() {
+        val p1 = listOf(
+            PdfLineInfo(0, "논문 본문에서 실제로 언어 모델 AI로 생성", 0.15f, 0.70f, 0.84f, 0.72f, 10.2f)
+        )
+        val p2 = listOf(
+            PdfLineInfo(1, "128 한국문예비평연구 제77집 2023. 3.", 0.17f, 0.108f, 0.50f, 0.123f, 8.6f),
+            PdfLineInfo(1, "한 문학과 비평의 사례를 제시할 것이", 0.15f, 0.157f, 0.84f, 0.174f, 10.2f),
+            PdfLineInfo(1, "다. 다음 문장입니다.", 0.15f, 0.182f, 0.55f, 0.199f, 10.2f)
+        )
+        val p3 = listOf(
+            PdfLineInfo(2, "소설 쓰는 로봇 노대원 129", 0.58f, 0.107f, 0.83f, 0.123f, 8.6f),
+            PdfLineInfo(2, "세 번째 페이지의 본문 내용입니다.", 0.15f, 0.157f, 0.80f, 0.174f, 10.2f)
+        )
+        val p4 = listOf(
+            PdfLineInfo(3, "130 한국문예비평연구 제77집 2023. 3.", 0.17f, 0.108f, 0.50f, 0.123f, 8.6f),
+            PdfLineInfo(3, "네 번째 페이지의 본문 내용입니다.", 0.15f, 0.157f, 0.80f, 0.174f, 10.2f)
+        )
+
+        val doc = PdfLayoutAnalyzer.analyze(
+            pagesLines = listOf(p1, p2, p3, p4),
+            documentId = "pdf_journal",
+            title = "학술지 헤더 및 페이지 경계 테스트"
+        )
+
+        val allText = doc.paragraphs.joinToString("\n") { it.text }
+        assertFalse("학술지명·날짜 머리글 제거", allText.contains("한국문예비평연구"))
+        assertTrue("페이지 경계 '생성' + '한' 자연 연결", allText.contains("생성한 문학과"))
+        assertTrue("줄 끝 '것이' + '다.' 자연 연결", allText.contains("제시할 것이다."))
+    }
 }

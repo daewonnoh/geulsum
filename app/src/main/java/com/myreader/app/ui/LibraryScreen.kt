@@ -70,6 +70,7 @@ fun LibraryScreen(
     documents: List<DocumentEntity>,
     themeMode: ReaderThemeMode,
     isLoading: Boolean,
+    loadingMessage: String? = null,
     errorMessage: String?,
     currentVersionName: String,
     updateState: UpdateUiState,
@@ -233,7 +234,11 @@ fun LibraryScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = palette.accent)
                         Spacer(Modifier.height(12.dp))
-                        Text("문서와 각주 구조를 분석하는 중...", color = palette.ink, fontSize = 14.sp)
+                        Text(
+                            text = loadingMessage ?: "문서와 각주 구조를 분석하는 중...",
+                            color = palette.ink,
+                            fontSize = 14.sp
+                        )
                     }
                 }
             }

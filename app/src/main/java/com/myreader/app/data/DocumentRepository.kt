@@ -113,7 +113,7 @@ class DocumentRepository(
             } ?: CropMargins()
 
             if (format == DocumentFormat.PDF) {
-                val cacheFile = File(ocrCacheDir, "${entity.id}.json")
+                val cacheFile = File(ocrCacheDir, "${entity.id}_v2.json")
                 if (!forceOcr && cacheFile.exists()) {
                     val cached = runCatching {
                         val payload = cacheJson.decodeFromString<CachedOcrPayload>(cacheFile.readText())
@@ -168,6 +168,7 @@ class DocumentRepository(
 
     suspend fun clearOcrCache(docId: String) = withContext(Dispatchers.IO) {
         runCatching { File(ocrCacheDir, "$docId.json").delete() }
+        runCatching { File(ocrCacheDir, "${docId}_v2.json").delete() }
     }
 
     suspend fun saveProgress(docId: String, segmentIndex: Int, totalSegments: Int) = withContext(Dispatchers.IO) {
@@ -179,6 +180,7 @@ class DocumentRepository(
             runCatching { File(path).delete() }
         }
         runCatching { File(ocrCacheDir, "${entity.id}.json").delete() }
+        runCatching { File(ocrCacheDir, "${entity.id}_v2.json").delete() }
         documentDao.deleteById(entity.id)
     }
 

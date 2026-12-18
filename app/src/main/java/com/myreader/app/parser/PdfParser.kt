@@ -21,19 +21,38 @@ object PdfParser {
     data class ParseResultWithQuality(
         val document: ParsedDocument,
         val totalGlyphs: Int,
-        val corruptedGlyphs: Int
+        val corruptedGlyphs: Int,
+        val rareUnicodeCount: Int = 0,
+        val hasRiskyKoreanCmapFont: Boolean = false
     ) {
         val needsOcrFallback: Boolean
             get() {
                 val pages = document.pageCount.coerceAtLeast(1)
-                val totalChars = document.paragraphs.sumOf { it.text.length }
+                val allText = document.paragraphs.joinToString(" ") { it.text }
+                val totalChars = allText.length
                 val avgCharsPerPage = totalChars.toFloat() / pages.toFloat()
                 // 1. 스캔 PDF (텍스트 레이어가 거의 없음)
                 if (avgCharsPerPage < 35f) return true
-                // 2. 폰트 ToUnicode CMap 손상 글리프 비율이 3% 이상
-                if (totalGlyphs >= 30 && (corruptedGlyphs.toFloat() / totalGlyphs.toFloat()) >= 0.03f) return true
+                // 2. 폰트 ToUnicode CMap 손상 글리프 비율이 2.5% 이상
+                if (totalGlyphs >= 30 && (corruptedGlyphs.toFloat() / totalGlyphs.toFloat()) >= 0.025f) return true
+                // 3. 희귀 비한글/비라틴 깨진 유니코드 블록(Ⳓ, ᣪ, ጦ 등)이 3회 이상 출현
+                if (rareUnicodeCount >= 3) return true
+                // 4. 한컴 한글 특수 CMap 폰트(-90msp-RKSJ, KSCms-UHC) + 비정상 1글자 한글 끊김 과다
+                if (hasRiskyKoreanCmapFont && hasExcessiveIsolatedHangul(allText)) return true
                 return false
             }
+
+        private fun hasExcessiveIsolatedHangul(text: String): Boolean {
+            val tokens = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.size < 25) return false
+            val hangulTokens = tokens.filter { tok -> tok.any { it in '\uAC00'..'\uD7A3' } }
+            if (hangulTokens.size < 15) return false
+            val singleHangul = hangulTokens.count { tok ->
+                val clean = tok.trim('.', ',', '?', '!', ':', ';', '(', ')', '"', '\'', '“', '”', '‘', '’', '*', ')')
+                clean.length == 1 && clean[0] in '\uAC00'..'\uD7A3'
+            }
+            return (singleHangul.toFloat() / hangulTokens.size.toFloat()) >= 0.12f
+        }
     }
 
     fun parseWithQuality(
@@ -79,6 +98,8 @@ object PdfParser {
         val allPagesLines = ArrayList<List<PdfLineInfo>>(pageCount)
         var totalGlyphs = 0
         var corruptedGlyphs = 0
+        var rareUnicodeCount = 0
+        var hasRiskyKoreanCmapFont = false
 
         for (pageIndex in 0 until pageCount) {
             val page = pdDoc.getPage(pageIndex)
@@ -94,6 +115,8 @@ object PdfParser {
             collector.getText(pdDoc)
             totalGlyphs += collector.totalGlyphs
             corruptedGlyphs += collector.corruptedGlyphs
+            rareUnicodeCount += collector.rareUnicodeCount
+            if (collector.hasRiskyKoreanCmapFont) hasRiskyKoreanCmapFont = true
             allPagesLines.add(mergeLineFragments(collector.lines))
         }
 
@@ -104,7 +127,13 @@ object PdfParser {
             localFilePath = localFilePath,
             cropMargins = cropMargins
         )
-        return ParseResultWithQuality(doc, totalGlyphs, corruptedGlyphs)
+        return ParseResultWithQuality(
+            document = doc,
+            totalGlyphs = totalGlyphs,
+            corruptedGlyphs = corruptedGlyphs,
+            rareUnicodeCount = rareUnicodeCount,
+            hasRiskyKoreanCmapFont = hasRiskyKoreanCmapFont
+        )
     }
 
     /**
@@ -184,18 +213,29 @@ object PdfParser {
         val lines = mutableListOf<PdfLineInfo>()
         var totalGlyphs = 0
         var corruptedGlyphs = 0
+        var rareUnicodeCount = 0
+        var hasRiskyKoreanCmapFont = false
 
         override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
             if (textPositions.isNullOrEmpty()) return
             for (tp in textPositions) {
                 totalGlyphs++
+                val fontName = runCatching { tp.font?.name.orEmpty() }.getOrDefault("")
+                if (fontName.contains("RKSJ", ignoreCase = true) ||
+                    fontName.contains("KSCms-UHC", ignoreCase = true)
+                ) {
+                    hasRiskyKoreanCmapFont = true
+                }
                 val u = tp.unicode
-                if (u.isNullOrEmpty() || u.any { it == '\uFFFD' || it in '\uE000'..'\uF8FF' }) {
+                if (u.isNullOrEmpty() || u.any { it == '\uFFFD' || it in '\uE000'..'\uF8FF' || it.code < 0x20 }) {
+                    corruptedGlyphs++
+                } else if (u.any { isRareCorruptedScript(it) }) {
+                    rareUnicodeCount++
                     corruptedGlyphs++
                 }
             }
             val normalizedRaw = text?.let { Normalizer.normalize(it, Normalizer.Form.NFC) }?.trim() ?: return
-            val raw = normalizedRaw.replace(Regex("[\uFFFD\uE000-\uF8FF]"), "").trim()
+            val raw = normalizedRaw.replace(Regex("[\\u0000-\\u001F\\uFFFD\\uE000-\\uF8FF]"), "").trim()
             if (raw.isEmpty()) return
 
             val validPositions = textPositions.filter { !it.unicode.isNullOrBlank() }
@@ -289,6 +329,12 @@ object PdfParser {
                     charRects = charRects
                 )
             )
+        }
+
+        private fun isRareCorruptedScript(ch: Char): Boolean {
+            val code = ch.code
+            // 콥트, 에티오피아, 캐나다 원주민 음절, 타이, 티베트 등 한·영 학술 PDF에서 깨진 CMap으로 자주 나오는 블록
+            return code in 0x1200..0x19FF || code in 0x2C80..0x2CFF
         }
     }
 }
