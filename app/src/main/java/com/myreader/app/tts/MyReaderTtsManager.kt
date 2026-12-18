@@ -1034,14 +1034,15 @@ class MyReaderTtsManager(
             packageName = CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI,
             label = CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI_LABEL
         )
-        return listOf(
-            defaultSystem,
-            edgeEngine,
-            supertonicEngine,
-            googleCloudEngine,
-            azureSpeechEngine,
-            customOpenAiEngine
-        ) + systemEngines.distinctBy { it.packageName }
+        return listOf(defaultSystem) +
+            systemEngines.distinctBy { it.packageName } +
+            listOf(
+                edgeEngine,
+                supertonicEngine,
+                azureSpeechEngine,
+                googleCloudEngine,
+                customOpenAiEngine
+            )
     }
 
     companion object {

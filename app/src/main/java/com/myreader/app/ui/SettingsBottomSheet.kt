@@ -27,12 +27,16 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -358,7 +363,13 @@ private fun VoiceAndAudioTab(
         inactiveTrackColor = palette.divider
     )
 
-    // 1. TTS 엔진 카드
+    // 1. TTS 엔진 카드 (진입 장벽 낮은 순 + 별도 설정 다이얼로그)
+    var setupDialogEngine by remember { mutableStateOf<String?>(null) }
+    val activeEnginePkg = ttsSettings.enginePackage ?: playbackState.activeEnginePackage
+    var advancedExpanded by remember(activeEnginePkg) {
+        mutableStateOf(CloudAndCustomTtsClient.isCloudOrCustomEngine(activeEnginePkg))
+    }
+
     SettingsSectionCard(
         title = "음성 엔진",
         icon = Icons.Default.GraphicEq
@@ -366,19 +377,39 @@ private fun VoiceAndAudioTab(
         if (playbackState.availableEngines.isEmpty()) {
             Text("설치된 TTS 엔진 정보를 불러오는 중입니다.", fontSize = 12.sp, color = palette.mutedInk)
         } else {
+            val basicEngines = playbackState.availableEngines.filter { eng ->
+                eng.packageName != SupertonicOnnxTtsClient.ENGINE_PACKAGE &&
+                    !CloudAndCustomTtsClient.isCloudOrCustomEngine(eng.packageName)
+            }
+            val supertonicEngine = playbackState.availableEngines.firstOrNull {
+                it.packageName == SupertonicOnnxTtsClient.ENGINE_PACKAGE
+            }
+            val advancedEngines = playbackState.availableEngines.filter {
+                CloudAndCustomTtsClient.isCloudOrCustomEngine(it.packageName)
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (engine in playbackState.availableEngines) {
-                    val selected = (ttsSettings.enginePackage ?: playbackState.activeEnginePackage) == engine.packageName
-                    val subtitle = when (engine.packageName) {
-                        EdgeNeuralTtsClient.ENGINE_PACKAGE -> "무가입 무료 신경망 음성 · 한국어 3명 · 인터넷 필요"
-                        SupertonicOnnxTtsClient.ENGINE_PACKAGE -> "100% 오프라인 ONNX · 44.1kHz · 10성우 (251MB 모델 1회 다운로드)"
-                        CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> "API 키 입력 · 월 100만~400만 자 무료 · Neural2/WaveNet"
-                        CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> "API 키 입력 · 월 50만 자 F0 무료 · 한국어 9성우"
-                        CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> "연구실 PC/맥북 로컬 서버 연동 · OpenAI 호환 API"
-                        else -> "기기 내장 무료 음성 · 오프라인 가능"
+                Text(
+                    text = "기본 · 바로 듣기",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.mutedInk
+                )
+                for (engine in basicEngines) {
+                    val selected = activeEnginePkg == engine.packageName
+                    val subtitle = if (engine.packageName == EdgeNeuralTtsClient.ENGINE_PACKAGE) {
+                        "무가입 무료 신경망 음성 · 한국어 3명 · 인터넷 필요"
+                    } else {
+                        "기기 내장 무료 음성 · 오프라인 즉시 사용"
                     }
-                    Surface(
-                        onClick = {
+                    EngineSelectorRow(
+                        label = engine.label,
+                        subtitle = subtitle,
+                        selected = selected,
+                        badgeText = null,
+                        badgePositive = false,
+                        showSettingsIcon = false,
+                        onSelect = {
                             onUpdateTts {
                                 it.copy(
                                     enginePackage = engine.packageName,
@@ -387,76 +418,139 @@ private fun VoiceAndAudioTab(
                                 )
                             }
                         },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) palette.accent.copy(alpha = 0.14f) else palette.surface,
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) palette.accent else palette.divider
-                        ),
+                        onOpenSettings = {}
+                    )
+                }
+
+                if (supertonicEngine != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "오프라인 고음질 · 1회 다운로드",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.mutedInk
+                    )
+                    val selected = activeEnginePkg == supertonicEngine.packageName
+                    val badge = when {
+                        supertonicModelState.isDownloading -> "${(supertonicModelState.progress * 100).toInt()}%"
+                        supertonicModelState.isInstalled -> "설치됨"
+                        else -> "설치 필요"
+                    }
+                    EngineSelectorRow(
+                        label = supertonicEngine.label,
+                        subtitle = "100% 오프라인 ONNX · 44.1kHz · 10성우 (251MB)",
+                        selected = selected,
+                        badgeText = badge,
+                        badgePositive = supertonicModelState.isInstalled,
+                        showSettingsIcon = true,
+                        onSelect = {
+                            if (supertonicModelState.isInstalled) {
+                                onUpdateTts {
+                                    it.copy(
+                                        enginePackage = supertonicEngine.packageName,
+                                        koreanVoiceName = null,
+                                        englishVoiceName = null
+                                    )
+                                }
+                            } else {
+                                setupDialogEngine = supertonicEngine.packageName
+                            }
+                        },
+                        onOpenSettings = { setupDialogEngine = supertonicEngine.packageName }
+                    )
+                }
+
+                if (advancedEngines.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Surface(
+                        onClick = { advancedExpanded = !advancedExpanded },
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.surface,
+                        border = BorderStroke(1.dp, palette.divider),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = engine.label,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = palette.ink
-                                )
-                                Text(
-                                    text = subtitle,
-                                    fontSize = 11.sp,
-                                    color = palette.mutedInk
-                                )
+                            Text(
+                                text = "고급 · API 키 / 로컬 서버 연동 (${advancedEngines.size})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.mutedInk
+                            )
+                            Icon(
+                                imageVector = if (advancedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = palette.mutedInk,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    if (advancedExpanded) {
+                        for (engine in advancedEngines) {
+                            val selected = activeEnginePkg == engine.packageName
+                            val isConfigured = when (engine.packageName) {
+                                CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> ttsSettings.googleCloudApiKey.isNotBlank()
+                                CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> ttsSettings.azureSpeechKey.isNotBlank()
+                                CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> ttsSettings.customTtsBaseUrl.isNotBlank()
+                                else -> false
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) palette.accent else Color.Transparent)
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = if (selected) palette.accent else palette.mutedInk.copy(alpha = 0.5f),
-                                        shape = CircleShape
-                                    )
-                            ) {
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = palette.onAccent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+                            val subtitle = when (engine.packageName) {
+                                CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> "월 50만 자 F0 무료 · Microsoft 한국어 9성우"
+                                CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> "월 100만~400만 자 무료 · Neural2/WaveNet"
+                                CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> "CosyVoice · Qwen3 · Fish Speech 로컬 서버"
+                                else -> ""
                             }
+                            EngineSelectorRow(
+                                label = engine.label,
+                                subtitle = subtitle,
+                                selected = selected,
+                                badgeText = if (isConfigured) "연결됨" else "키 설정",
+                                badgePositive = isConfigured,
+                                showSettingsIcon = true,
+                                onSelect = {
+                                    if (isConfigured) {
+                                        onUpdateTts {
+                                            it.copy(
+                                                enginePackage = engine.packageName,
+                                                koreanVoiceName = null,
+                                                englishVoiceName = null
+                                            )
+                                        }
+                                    } else {
+                                        setupDialogEngine = engine.packageName
+                                    }
+                                },
+                                onOpenSettings = { setupDialogEngine = engine.packageName }
+                            )
                         }
                     }
                 }
             }
+        }
+    }
 
-            // 선택된 엔진별 추가 설정(BYOK 키 / 커스텀 URL / Supertonic 오프라인 모델 관리)
-            val activePkg = ttsSettings.enginePackage ?: playbackState.activeEnginePackage
-            when (activePkg) {
-                SupertonicOnnxTtsClient.ENGINE_PACKAGE -> {
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = palette.divider)
-                    Spacer(Modifier.height(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 전용 다운로드 / API 키 설정 다이얼로그
+    when (setupDialogEngine) {
+        SupertonicOnnxTtsClient.ENGINE_PACKAGE -> {
+            AlertDialog(
+                onDismissRequest = { setupDialogEngine = null },
+                title = { Text("Supertone Supertonic 2 오프라인 모델", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Supertone Supertonic 2 오프라인 모델",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.ink
+                            text = "Wi-Fi로 1회(약 251MB)만 내려받으면 인터넷 없이 44.1kHz 고음질 한국어·영어 10성우를 무제한 사용할 수 있습니다.",
+                            fontSize = 12.sp
                         )
                         Text(
                             text = supertonicModelState.statusText,
                             fontSize = 12.sp,
-                            color = palette.mutedInk
+                            fontWeight = FontWeight.Medium
                         )
                         if (supertonicModelState.errorMessage != null) {
                             Text(
@@ -468,143 +562,205 @@ private fun VoiceAndAudioTab(
                         if (supertonicModelState.isDownloading) {
                             LinearProgressIndicator(
                                 progress = { supertonicModelState.progress },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = palette.accent,
-                                trackColor = palette.divider
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedButton(
-                                onClick = onCancelSupertonicDownload,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("다운로드 취소")
-                            }
-                        } else if (supertonicModelState.isInstalled) {
-                            OutlinedButton(
-                                onClick = onDeleteSupertonic,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("오프라인 모델 삭제 (용량 회수)")
-                            }
-                        } else {
-                            Button(
-                                onClick = onDownloadSupertonic,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.accent,
-                                    contentColor = palette.onAccent
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("오프라인 모델 다운로드 (약 251MB · Wi-Fi 권장)")
-                            }
                         }
                     }
-                }
-                CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> {
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = palette.divider)
-                    Spacer(Modifier.height(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Google Cloud TTS 설정 (기기 내 로컬 보관)",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.ink
-                        )
-                        OutlinedTextField(
-                            value = ttsSettings.googleCloudApiKey,
-                            onValueChange = { key -> onUpdateTts { it.copy(googleCloudApiKey = key.trim()) } },
-                            label = { Text("Google Cloud API Key") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = "Google Cloud Console에서 Text-to-Speech API 활성화 후 키를 발급받으면 매월 Neural2 100만 자 · WaveNet 400만 자 무료입니다.",
-                            fontSize = 11.sp,
-                            color = palette.mutedInk
-                        )
+                },
+                confirmButton = {
+                    when {
+                        supertonicModelState.isDownloading -> {
+                            TextButton(onClick = onCancelSupertonicDownload) { Text("다운로드 취소") }
+                        }
+                        supertonicModelState.isInstalled -> {
+                            Button(
+                                onClick = {
+                                    onUpdateTts {
+                                        it.copy(
+                                            enginePackage = SupertonicOnnxTtsClient.ENGINE_PACKAGE,
+                                            koreanVoiceName = null,
+                                            englishVoiceName = null
+                                        )
+                                    }
+                                    setupDialogEngine = null
+                                }
+                            ) { Text("이 엔진 사용하기") }
+                        }
+                        else -> {
+                            Button(onClick = onDownloadSupertonic) { Text("다운로드 시작") }
+                        }
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (supertonicModelState.isInstalled && !supertonicModelState.isDownloading) {
+                            TextButton(onClick = onDeleteSupertonic) { Text("모델 삭제", color = Color(0xFFDC2626)) }
+                        }
+                        TextButton(onClick = { setupDialogEngine = null }) { Text("닫기") }
                     }
                 }
-                CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> {
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = palette.divider)
-                    Spacer(Modifier.height(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            )
+        }
+        CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> {
+            var draftKey by remember { mutableStateOf(ttsSettings.azureSpeechKey) }
+            var draftRegion by remember { mutableStateOf(ttsSettings.azureSpeechRegion.ifBlank { "koreacentral" }) }
+            AlertDialog(
+                onDismissRequest = { setupDialogEngine = null },
+                title = { Text("Azure AI Speech 연결", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Azure AI Speech 설정 (기기 내 로컬 보관)",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.ink
+                            text = "Azure Speech F0 무료 티어(월 50만 자) 키를 입력하면 지민·봉진·국민·서현·순복·유진 등 한국어 9성우를 모두 사용할 수 있습니다. 키는 기기 내에만 안전하게 저장됩니다.",
+                            fontSize = 12.sp
                         )
                         OutlinedTextField(
-                            value = ttsSettings.azureSpeechKey,
-                            onValueChange = { key -> onUpdateTts { it.copy(azureSpeechKey = key.trim()) } },
-                            label = { Text("Azure Speech Subscription Key") },
+                            value = draftKey,
+                            onValueChange = { draftKey = it.trim() },
+                            label = { Text("Azure Subscription Key") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
-                            value = ttsSettings.azureSpeechRegion,
-                            onValueChange = { reg -> onUpdateTts { it.copy(azureSpeechRegion = reg.trim()) } },
+                            value = draftRegion,
+                            onValueChange = { draftRegion = it.trim() },
                             label = { Text("Region (예: koreacentral, eastus)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text(
-                            text = "Azure Speech F0 무료 티어는 매월 50만 자 무료이며, 지민·봉진·국민·서현·순복·유진 등 한국어 9성우를 모두 지원합니다.",
-                            fontSize = 11.sp,
-                            color = palette.mutedInk
-                        )
                     }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = draftKey.isNotBlank(),
+                        onClick = {
+                            onUpdateTts {
+                                it.copy(
+                                    azureSpeechKey = draftKey,
+                                    azureSpeechRegion = draftRegion.ifBlank { "koreacentral" },
+                                    enginePackage = CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH,
+                                    koreanVoiceName = null,
+                                    englishVoiceName = null
+                                )
+                            }
+                            setupDialogEngine = null
+                        }
+                    ) { Text("저장 및 사용") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { setupDialogEngine = null }) { Text("취소") }
                 }
-                CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> {
-                    Spacer(Modifier.height(12.dp))
-                    HorizontalDivider(color = palette.divider)
-                    Spacer(Modifier.height(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            )
+        }
+        CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD -> {
+            var draftKey by remember { mutableStateOf(ttsSettings.googleCloudApiKey) }
+            AlertDialog(
+                onDismissRequest = { setupDialogEngine = null },
+                title = { Text("Google Cloud TTS 연결", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "커스텀 OpenAI 호환 로컬 TTS 서버",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.ink
+                            text = "Google Cloud Console에서 Text-to-Speech API 키를 입력하면 매월 Neural2 100만 자 · WaveNet 400만 자를 무료로 사용할 수 있습니다. 키는 기기 내에만 저장됩니다.",
+                            fontSize = 12.sp
                         )
                         OutlinedTextField(
-                            value = ttsSettings.customTtsBaseUrl,
-                            onValueChange = { u -> onUpdateTts { it.copy(customTtsBaseUrl = u.trim()) } },
+                            value = draftKey,
+                            onValueChange = { draftKey = it.trim() },
+                            label = { Text("Google Cloud API Key") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = draftKey.isNotBlank(),
+                        onClick = {
+                            onUpdateTts {
+                                it.copy(
+                                    googleCloudApiKey = draftKey,
+                                    enginePackage = CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD,
+                                    koreanVoiceName = null,
+                                    englishVoiceName = null
+                                )
+                            }
+                            setupDialogEngine = null
+                        }
+                    ) { Text("저장 및 사용") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { setupDialogEngine = null }) { Text("취소") }
+                }
+            )
+        }
+        CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> {
+            var draftUrl by remember { mutableStateOf(ttsSettings.customTtsBaseUrl) }
+            var draftModel by remember { mutableStateOf(ttsSettings.customTtsModel.ifBlank { "tts-1" }) }
+            var draftVoice by remember { mutableStateOf(ttsSettings.customTtsVoice.ifBlank { "alloy" }) }
+            var draftKey by remember { mutableStateOf(ttsSettings.customTtsApiKey) }
+            AlertDialog(
+                onDismissRequest = { setupDialogEngine = null },
+                title = { Text("커스텀 로컬 TTS 서버 연결", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "CosyVoice 3.0 · Qwen3-TTS · Fish Speech · Kokoro-FastAPI 등 OpenAI `/v1/audio/speech` 호환 서버 주소를 입력하세요.",
+                            fontSize = 12.sp
+                        )
+                        OutlinedTextField(
+                            value = draftUrl,
+                            onValueChange = { draftUrl = it.trim() },
                             label = { Text("서버 URL (예: http://192.168.0.10:8880)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
-                                value = ttsSettings.customTtsModel,
-                                onValueChange = { m -> onUpdateTts { it.copy(customTtsModel = m.trim()) } },
+                                value = draftModel,
+                                onValueChange = { draftModel = it.trim() },
                                 label = { Text("Model") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
-                                value = ttsSettings.customTtsVoice,
-                                onValueChange = { v -> onUpdateTts { it.copy(customTtsVoice = v.trim()) } },
+                                value = draftVoice,
+                                onValueChange = { draftVoice = it.trim() },
                                 label = { Text("Voice ID") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         OutlinedTextField(
-                            value = ttsSettings.customTtsApiKey,
-                            onValueChange = { k -> onUpdateTts { it.copy(customTtsApiKey = k.trim()) } },
+                            value = draftKey,
+                            onValueChange = { draftKey = it.trim() },
                             label = { Text("API Key (선택)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text(
-                            text = "CosyVoice 3.0 · Qwen3-TTS · Fish Speech · Kokoro-FastAPI 등 `/v1/audio/speech` 호환 서버와 바로 연결됩니다.",
-                            fontSize = 11.sp,
-                            color = palette.mutedInk
-                        )
                     }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = draftUrl.isNotBlank(),
+                        onClick = {
+                            onUpdateTts {
+                                it.copy(
+                                    customTtsBaseUrl = draftUrl,
+                                    customTtsModel = draftModel.ifBlank { "tts-1" },
+                                    customTtsVoice = draftVoice.ifBlank { "alloy" },
+                                    customTtsApiKey = draftKey,
+                                    enginePackage = CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI,
+                                    koreanVoiceName = null,
+                                    englishVoiceName = null
+                                )
+                            }
+                            setupDialogEngine = null
+                        }
+                    ) { Text("저장 및 사용") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { setupDialogEngine = null }) { Text("취소") }
                 }
-            }
+            )
         }
     }
 
@@ -1137,5 +1293,108 @@ private fun SwitchRow(
                 uncheckedTrackColor = palette.surface
             )
         )
+    }
+}
+
+
+@Composable
+private fun EngineSelectorRow(
+    label: String,
+    subtitle: String,
+    selected: Boolean,
+    badgeText: String?,
+    badgePositive: Boolean,
+    showSettingsIcon: Boolean,
+    onSelect: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val palette = LocalReaderPalette.current
+    Surface(
+        onClick = onSelect,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) palette.accent.copy(alpha = 0.14f) else palette.surface,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) palette.accent else palette.divider
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (badgeText != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (badgePositive) Color(0xFF16A34A).copy(alpha = 0.14f) else palette.accent.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                text = badgeText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (badgePositive) Color(0xFF15803D) else palette.accent,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    color = palette.mutedInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (showSettingsIcon) {
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "엔진 설정",
+                        tint = palette.mutedInk,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) palette.accent else Color.Transparent)
+                    .border(
+                        width = 1.5.dp,
+                        color = if (selected) palette.accent else palette.mutedInk.copy(alpha = 0.5f),
+                        shape = CircleShape
+                    )
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = palette.onAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
     }
 }
