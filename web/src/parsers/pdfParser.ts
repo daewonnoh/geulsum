@@ -161,11 +161,13 @@ export async function parsePdfFile(file: File): Promise<ParsedDocument> {
       }));
 
       // Bottom-of-page small-font footnote detection (numeric + asterisk/symbol)
-      const fnMatch =
-        text.match(/^(\*\*\*|\*\*|\*|†|‡)\s*(.+)$/) ||
-        text.match(/^(\d{1,3})\)\s+(.+)$/) ||
-        text.match(/^(\d{1,3})\.\s+(.+)$/);
-      if (fnMatch && firstRect.top > 0.65 && currentLines[0].fontSize < medianFont * 0.94) {
+      const symbolFnMatch = text.match(/^(\*\*\*|\*\*|\*|†|‡)\s*(.+)$/);
+      const numFnMatch = text.match(/^(\d{1,3})\)\s+(.+)$/) || text.match(/^(\d{1,3})\.\s+(.+)$/);
+      const fnMatch = symbolFnMatch || numFnMatch;
+      const isSymbolFootnote = Boolean(symbolFnMatch);
+      const minTop = isSymbolFootnote ? 0.52 : 0.65;
+      const maxFontRatio = isSymbolFootnote ? 0.98 : 0.94;
+      if (fnMatch && firstRect.top > minTop && currentLines[0].fontSize <= medianFont * maxFontRatio) {
         footnotes[fnMatch[1]] = {
           number: fnMatch[1],
           text: fnMatch[2].trim(),
@@ -216,8 +218,11 @@ export async function parsePdfFile(file: File): Promise<ParsedDocument> {
       const lineH = Math.max(0.012, prev.bottom - prev.top);
       const prevHeading = detectHeadingLevel(prev.text) > 0;
       const curHeading = detectHeadingLevel(line.text) > 0;
+      const startsNewFootnote =
+        line.top > 0.52 &&
+        (/^(\*\*\*|\*\*|\*|†|‡)\s+\S/.test(line.text) || /^\d{1,3}\)\s+\S/.test(line.text));
 
-      if (!sameCol || vGap > lineH * 1.15 || vGap < -0.02 || prevHeading || curHeading) {
+      if (!sameCol || vGap > lineH * 1.15 || vGap < -0.02 || prevHeading || curHeading || startsNewFootnote) {
         flushParagraph();
       }
       currentLines.push(line);
