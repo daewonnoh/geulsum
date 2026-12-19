@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:pages": "tsc -b && vite build --base=/geulsum/app/ --outDir=../docs/app --emptyOutDir",
+    "build:pages": "tsc -b && vite build --base=/geulsum/web/ --outDir=../docs/web --emptyOutDir",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
