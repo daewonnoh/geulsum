@@ -23,7 +23,7 @@
       --prism: linear-gradient(90deg, #4338ca, #6366f1, #06b6d4);
     }
     @media (prefers-color-scheme: dark) {
-      :root {
+      :root:not([data-theme="light"]) {
         --bg: #0d1025;
         --surface: #151a36;
         --surface-2: #1d2447;
@@ -33,6 +33,35 @@
         --accent-2: #6366f1;
         --border: #28315e;
       }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0d1025;
+      --surface: #151a36;
+      --surface-2: #1d2447;
+      --ink: #eef2ff;
+      --muted: #a5b4fc;
+      --accent: #818cf8;
+      --accent-2: #6366f1;
+      --border: #28315e;
+    }
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      font-size: 0.95rem;
+      line-height: 1;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .theme-toggle:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -656,13 +685,14 @@
         <img src="assets/icon.png" alt="글숨 앱 아이콘" class="brand-icon" />
         <span>글숨</span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" style="align-items:center;">
         <a href="web/">웹 앱</a>
         <a href="#screenshots">화면 미리보기</a>
         <a href="#features">주요 기능</a>
         <a href="voices.html">성우 가이드</a>
         <a href="#install">설치 안내</a>
         <a href="https://github.com/daewonnoh/geulsum/releases" target="_blank" rel="noopener">릴리스</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="테마 전환" title="라이트 / 다크 테마 전환">🌙</button>
       </nav>
     </div>
   </header>
@@ -932,6 +962,41 @@
         if (e.key === "Escape") close();
         if (e.key === "ArrowLeft") show(idx - 1);
         if (e.key === "ArrowRight") show(idx + 1);
+      });
+    })();
+
+    (function initThemeToggle() {
+      const KEY = "geulsum_home_theme";
+      const root = document.documentElement;
+      const btn = document.getElementById("theme-toggle");
+      if (!btn) return;
+
+      const isDarkNow = () => {
+        const saved = root.getAttribute("data-theme");
+        if (saved === "dark") return true;
+        if (saved === "light") return false;
+        return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      };
+
+      const syncIcon = () => {
+        const dark = isDarkNow();
+        btn.textContent = dark ? "☀️" : "🌙";
+        btn.title = dark ? "페이퍼(라이트) 테마로 전환" : "다크 테마로 전환";
+      };
+
+      try {
+        const stored = localStorage.getItem(KEY);
+        if (stored === "dark" || stored === "light") {
+          root.setAttribute("data-theme", stored);
+        }
+      } catch (_) {}
+      syncIcon();
+
+      btn.addEventListener("click", () => {
+        const next = isDarkNow() ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        try { localStorage.setItem(KEY, next); } catch (_) {}
+        syncIcon();
       });
     })();
 
