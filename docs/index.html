@@ -151,21 +151,32 @@
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 12px;
-      margin-bottom: 14px;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+    .cta-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .cta-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 500;
     }
     .btn-primary {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 14px 26px;
+      padding: 13px 26px;
       border-radius: 14px;
-      background: var(--accent-2);
+      background: var(--accent);
       color: #ffffff;
       font-weight: 700;
-      font-size: 1rem;
+      font-size: 0.98rem;
       text-decoration: none;
-      box-shadow: 0 8px 20px rgba(79, 70, 229, 0.25);
+      box-shadow: 0 8px 20px rgba(55, 48, 163, 0.25);
       transition: transform 0.15s ease, opacity 0.15s ease;
     }
     .btn-primary:hover { transform: translateY(-1px); opacity: 0.95; }
@@ -173,7 +184,7 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 14px 22px;
+      padding: 13px 24px;
       border-radius: 14px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -181,10 +192,192 @@
       font-weight: 600;
       font-size: 0.95rem;
       text-decoration: none;
+      transition: transform 0.15s ease, border-color 0.15s ease;
     }
+    .btn-secondary:hover { transform: translateY(-1px); border-color: var(--accent); }
     .release-meta {
       font-size: 0.85rem;
       color: var(--muted);
+    }
+
+    /* 듀얼 디바이스 쇼케이스 (콘셉트 시안) */
+    .showcase {
+      position: relative;
+      max-width: 780px;
+      margin: 42px auto 12px;
+      padding-top: 26px;
+      padding-bottom: 10px;
+    }
+    .showcase-browser {
+      position: relative;
+      width: 82%;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 48px rgba(30, 36, 51, 0.14), 0 4px 12px rgba(0, 0, 0, 0.05);
+      overflow: hidden;
+      text-align: left;
+      text-decoration: none;
+      color: var(--ink);
+      display: block;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .showcase-browser:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 26px 56px rgba(55, 48, 163, 0.18), 0 6px 16px rgba(0, 0, 0, 0.07);
+    }
+    .showcase-label {
+      position: absolute;
+      top: -2px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    }
+    .showcase-label-web { left: 10px; }
+    .showcase-label-android { right: 56px; top: 32px; z-index: 3; }
+    .mock-chrome {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+    .mock-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+    .mock-url {
+      margin-left: 10px;
+      flex: 1;
+      max-width: 300px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+    .mock-body {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      min-height: 270px;
+    }
+    .mock-sidebar {
+      padding: 14px 12px;
+      border-right: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 0.72rem;
+    }
+    .mock-sidebar-title {
+      font-weight: 800;
+      margin-bottom: 10px;
+      color: var(--ink);
+    }
+    .mock-toc-item {
+      padding: 4px 6px;
+      border-radius: 6px;
+      color: var(--muted);
+      margin-bottom: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mock-toc-item.active {
+      background: rgba(79, 70, 229, 0.12);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .mock-reader {
+      padding: 18px 22px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .mock-reader h4 {
+      font-size: 0.96rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+      color: var(--ink);
+    }
+    .mock-reader p {
+      font-size: 0.78rem;
+      line-height: 1.7;
+      color: var(--ink);
+      margin-bottom: 8px;
+      text-align: left;
+    }
+    .mock-hl {
+      background: #fef08a;
+      color: #1e2433;
+      padding: 1px 3px;
+      border-radius: 3px;
+    }
+    .mock-fn {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(79, 70, 229, 0.12);
+      color: var(--accent);
+      margin-left: 2px;
+    }
+    .mock-player {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+    .mock-play-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+    }
+    .showcase-phone {
+      position: absolute;
+      right: 0;
+      bottom: -8px;
+      width: 22%;
+      min-width: 148px;
+      max-width: 185px;
+      border-radius: 26px;
+      padding: 6px;
+      background: #141824;
+      box-shadow: 0 22px 46px rgba(15, 23, 42, 0.34);
+      z-index: 2;
+      transition: transform 0.2s ease;
+    }
+    .showcase-phone:hover {
+      transform: translateY(-4px);
+    }
+    .showcase-phone img {
+      width: 100%;
+      display: block;
+      border-radius: 20px;
+    }
+    @media (max-width: 680px) {
+      .showcase-browser { width: 100%; }
+      .showcase-phone { display: none; }
+      .showcase-label-android { display: none; }
+      .mock-body { grid-template-columns: 1fr; }
+      .mock-sidebar { display: none; }
     }
 
     section {
@@ -489,15 +682,64 @@
         각주 낭독, 한자·영어 병기 생략, 내주 인용 필터, 한·영 자동 성우 전환을 기본 제공합니다.
       </p>
       <div class="cta-group">
-        <a class="btn-primary" href="web/">
-          웹에서 바로 시작하기
-        </a>
-        <a id="download-btn" class="btn-secondary" href="https://github.com/daewonnoh/geulsum/releases/latest">
-          Android APK 다운로드
-        </a>
+        <div class="cta-item">
+          <a class="btn-primary" href="web/">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            웹에서 바로 시작하기
+          </a>
+          <span class="cta-sub">설치 없음 · Chrome/Safari</span>
+        </div>
+        <div class="cta-item">
+          <a id="download-btn" class="btn-secondary" href="https://github.com/daewonnoh/geulsum/releases/latest">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Android APK 다운로드
+          </a>
+          <span class="cta-sub" id="release-meta">v0.9.19 · Android 8.0+</span>
+        </div>
       </div>
-      <div class="release-meta" id="release-meta">
-        설치 없는 웹 버전(Chrome/Safari) · Android 8.0 이상 지원
+
+      <div class="showcase" aria-label="글숨 웹 및 안드로이드 미리보기">
+        <span class="showcase-label showcase-label-web">Web 버전 (/web/)</span>
+        <span class="showcase-label showcase-label-android">Android 앱</span>
+
+        <a href="web/" class="showcase-browser" aria-label="글숨 Web 바로 열기">
+          <div class="mock-chrome">
+            <span class="mock-dot" style="background:#ef4444"></span>
+            <span class="mock-dot" style="background:#f59e0b"></span>
+            <span class="mock-dot" style="background:#22c55e"></span>
+            <span class="mock-url">daewonnoh.github.io/geulsum/web/</span>
+          </div>
+          <div class="mock-body">
+            <div class="mock-sidebar">
+              <div class="mock-sidebar-title">목차</div>
+              <div class="mock-toc-item">초록</div>
+              <div class="mock-toc-item">Ⅰ. 서론</div>
+              <div class="mock-toc-item active">Ⅱ. 이론적 배경</div>
+              <div class="mock-toc-item">Ⅲ. 결론</div>
+              <div class="mock-toc-item">참고문헌</div>
+            </div>
+            <div class="mock-reader">
+              <div>
+                <h4>학술 논문 청취 학습의 인지적 효과 연구</h4>
+                <p>
+                  <span class="mock-hl">이중 부호화 이론에 따르면 시각적 하이라이트와 청각적 낭독을 결합할 때 학습자의 집중력과 이해도가 유의미하게 향상된다.</span><span class="mock-fn">각주 3</span>
+                </p>
+                <p style="color:var(--muted)">
+                  본 리더는 한국어 성우와 영어 성우를 자동으로 전환하고, 각주를 바로 이어서 읽거나 터치 시 읽도록 자유롭게 전환할 수 있게 설계되었습니다.
+                </p>
+              </div>
+              <div class="mock-player">
+                <span>Web Speech TTS · 1.0x</span>
+                <span class="mock-play-btn">▶</span>
+                <span>12 / 24 문장</span>
+              </div>
+            </div>
+          </div>
+        </a>
+
+        <a href="#screenshots" class="showcase-phone" aria-label="Android 앱 화면 보기">
+          <img src="assets/screenshot-reflow.jpg" alt="글숨 Android 앱 화면" loading="lazy" />
+        </a>
       </div>
     </section>
 
