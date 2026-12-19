@@ -1,0 +1,643 @@
+import React, { useEffect, useMemo, useRef } from 'react';
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Columns2,
+  FilePlus2,
+  FileText,
+  Filter,
+  Moon,
+  Pause,
+  Play,
+  Settings,
+  SkipBack,
+  SkipForward,
+  Smartphone,
+  Sun,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { useReaderStore } from './store/useReaderStore';
+import {
+  FOOTNOTE_MODE_LABELS,
+  type FootnoteMode,
+  type ReaderThemeMode,
+  type ReaderViewMode,
+} from './types/document';
+import { PdfOriginalPane } from './components/PdfOriginalPane';
+import { SettingsModal } from './components/SettingsModal';
+
+const NEXT_THEME: Record<ReaderThemeMode, ReaderThemeMode> = {
+  SEPIA: 'LIGHT',
+  LIGHT: 'DARK',
+  DARK: 'SEPIA',
+};
+
+const NEXT_FOOTNOTE_MODE: Record<FootnoteMode, FootnoteMode> = {
+  INLINE_READ: 'TAP_ONLY',
+  TAP_ONLY: 'SKIP',
+  SKIP: 'INLINE_READ',
+};
+
+export default function App() {
+  const {
+    documents,
+    activeDocId,
+    segments,
+    currentIndex,
+    isPlaying,
+    isLoadingFile,
+    errorMessage,
+    statusMessage,
+    viewMode,
+    themeMode,
+    sidebarTab,
+    sidebarOpen,
+    activeFootnotePopup,
+    filterConfig,
+    ttsSettings,
+    loadFile,
+    selectDocument,
+    setViewMode,
+    setThemeMode,
+    setSidebarTab,
+    setSidebarOpen,
+    setSettingsOpen,
+    setActiveFootnotePopup,
+    playFootnoteOnce,
+    togglePlay,
+    playAt,
+    nextSentence,
+    prevSentence,
+    nextParagraph,
+    prevParagraph,
+    jumpToParagraph,
+    setSpeechRate,
+    setFootnoteMode,
+    toggleFilterOption,
+    updateTtsSettings,
+    clearError,
+  } = useReaderStore();
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const activeSegRef = useRef<HTMLSpanElement | null>(null);
+
+  const activeDoc = useMemo(
+    () => documents.find((d) => d.id === activeDocId) ?? documents[0],
+    [documents, activeDocId],
+  );
+  const currentSegment = segments[currentIndex];
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', themeMode);
+  }, [themeMode]);
+
+  useEffect(() => {
+    activeSegRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [currentIndex]);
+
+  // Keyboard shortcuts: Space (play/pause), ArrowLeft/Right (sentence), ArrowUp/Down (paragraph)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        nextSentence();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        prevSentence();
+      } else if (e.code === 'ArrowDown') {
+        e.preventDefault();
+        nextParagraph();
+      } else if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        prevParagraph();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [togglePlay, nextSentence, prevSentence, nextParagraph, prevParagraph]);
+
+  const segmentsByParagraph = useMemo(() => {
+    const map = new Map<number, { index: number; seg: (typeof segments)[number] }[]>();
+    segments.forEach((seg, index) => {
+      const list = map.get(seg.paragraphIndex) ?? [];
+      list.push({ index, seg });
+      map.set(seg.paragraphIndex, list);
+    });
+    return map;
+  }, [segments]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      void loadFile(file);
+    }
+    e.target.value = '';
+  };
+
+  const anyFilterOn =
+    filterConfig.stripHanjaInParentheses ||
+    filterConfig.skipInlineCitations ||
+    filterConfig.normalizeAcademicAbbr;
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden" style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
+      {/* Hidden file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,.docx,.hwpx"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
+      {/* Top Toolbar */}
+      <header
+        className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4"
+        style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="rounded-lg p-1.5 hover:opacity-75"
+            style={{ color: 'var(--muted)' }}
+            aria-label="사이드바 토글"
+          >
+            <Columns2 className="h-5 w-5" />
+          </button>
+          <img src="./icon.png" alt="글숨" className="h-7 w-7 rounded-lg border" style={{ borderColor: 'var(--border)' }} />
+          <span className="shrink-0 text-sm font-extrabold tracking-tight">글숨 Web</span>
+          <span className="hidden truncate border-l pl-2.5 text-sm font-medium md:inline" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
+            {activeDoc.title}
+          </span>
+        </div>
+
+        {/* Center view mode switcher */}
+        <div
+          className="hidden items-center gap-1 rounded-xl border p-1 sm:flex"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}
+        >
+          {(
+            [
+              { id: 'REFLOW', label: '텍스트' },
+              { id: 'ORIGINAL', label: '원본' },
+              { id: 'SPLIT', label: '나란히 보기' },
+            ] as { id: ReaderViewMode; label: string }[]
+          ).map((tab) => {
+            const active = viewMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setViewMode(tab.id)}
+                className="rounded-lg px-3 py-1 text-xs font-bold transition"
+                style={{
+                  background: active ? 'var(--accent)' : 'transparent',
+                  color: active ? '#fff' : 'var(--muted)',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Right controls */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setFootnoteMode(NEXT_FOOTNOTE_MODE[ttsSettings.footnoteMode])}
+            className="hidden rounded-full border px-3 py-1 text-xs font-bold transition lg:inline-flex"
+            style={{
+              borderColor: 'var(--border)',
+              background: 'var(--footnote-bg)',
+              color: 'var(--footnote-ink)',
+            }}
+            title="클릭하여 각주 모드 전환"
+          >
+            {FOOTNOTE_MODE_LABELS[ttsSettings.footnoteMode].short}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleFilterOption('stripHanjaInParentheses')}
+            className="hidden items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition lg:inline-flex"
+            style={{
+              borderColor: anyFilterOn ? 'var(--accent)' : 'var(--border)',
+              background: anyFilterOn ? 'var(--footnote-bg)' : 'var(--surface-2)',
+              color: anyFilterOn ? 'var(--accent)' : 'var(--muted)',
+            }}
+            title="한자·영문 병기 스마트 필터 전환"
+          >
+            <Filter className="h-3.5 w-3.5" />
+            필터 {anyFilterOn ? 'ON' : 'OFF'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setThemeMode(NEXT_THEME[themeMode])}
+            className="rounded-lg p-2 hover:opacity-75"
+            style={{ color: 'var(--muted)' }}
+            title={`테마 전환 (현재: ${themeMode})`}
+            aria-label="테마 전환"
+          >
+            {themeMode === 'DARK' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="rounded-lg p-2 hover:opacity-75"
+            style={{ color: 'var(--muted)' }}
+            aria-label="설정 열기"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+
+          <a
+            href="../"
+            className="hidden items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-80 sm:inline-flex"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--ink)' }}
+          >
+            <Smartphone className="h-3.5 w-3.5" />
+            Android 앱
+          </a>
+        </div>
+      </header>
+
+      {/* Main workspace */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Left Sidebar */}
+        {sidebarOpen && (
+          <aside
+            className="flex w-64 shrink-0 flex-col border-r"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="grid grid-cols-2 border-b text-xs font-bold" style={{ borderColor: 'var(--border)' }}>
+              {(['TOC', 'LIBRARY'] as const).map((t) => {
+                const active = sidebarTab === t;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setSidebarTab(t)}
+                    className="border-b-2 py-2.5 transition"
+                    style={{
+                      borderColor: active ? 'var(--accent)' : 'transparent',
+                      color: active ? 'var(--accent)' : 'var(--muted)',
+                    }}
+                  >
+                    {t === 'TOC' ? '목차' : '서재'}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="geulsum-scroll flex-1 overflow-y-auto p-3">
+              {sidebarTab === 'TOC' ? (
+                activeDoc.toc.length > 0 ? (
+                  <ul className="space-y-1">
+                    {activeDoc.toc.map((entry, idx) => {
+                      const active = currentSegment?.paragraphIndex === entry.paragraphIndex;
+                      return (
+                        <li key={idx}>
+                          <button
+                            type="button"
+                            onClick={() => jumpToParagraph(entry.paragraphIndex)}
+                            className="w-full rounded-lg px-2.5 py-2 text-left text-xs font-medium transition hover:opacity-85"
+                            style={{
+                              paddingLeft: `${10 + Math.max(0, entry.level - 1) * 12}px`,
+                              background: active ? 'var(--footnote-bg)' : 'transparent',
+                              color: active ? 'var(--accent)' : 'var(--ink)',
+                              fontWeight: active ? 700 : 500,
+                            }}
+                          >
+                            {entry.title}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="p-3 text-xs" style={{ color: 'var(--muted)' }}>
+                    감지된 목차 항목이 없습니다.
+                  </p>
+                )
+              ) : (
+                <ul className="space-y-2">
+                  {documents.map((doc) => {
+                    const active = doc.id === activeDoc.id;
+                    return (
+                      <li key={doc.id}>
+                        <button
+                          type="button"
+                          onClick={() => selectDocument(doc.id)}
+                          className="w-full rounded-xl border p-2.5 text-left transition"
+                          style={{
+                            borderColor: active ? 'var(--accent)' : 'var(--border)',
+                            background: active ? 'var(--footnote-bg)' : 'var(--bg)',
+                          }}
+                        >
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: 'var(--accent)' }}>
+                            <BookOpen className="h-3.5 w-3.5" />
+                            <span>{doc.format}</span>
+                          </div>
+                          <div className="mt-1 line-clamp-2 text-xs font-semibold">{doc.title}</div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <div className="border-t p-3" style={{ borderColor: 'var(--border)' }}>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isLoadingFile}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition hover:opacity-90 disabled:opacity-50"
+                style={{
+                  borderColor: 'var(--border)',
+                  background: 'var(--surface-2)',
+                  color: 'var(--ink)',
+                }}
+              >
+                <FilePlus2 className="h-4 w-4" />
+                {isLoadingFile ? '문서 분석 중...' : '논문 파일 열기 (PDF·DOCX·HWPX)'}
+              </button>
+            </div>
+          </aside>
+        )}
+
+        {/* Center Reading Area */}
+        <main className="flex min-w-0 flex-1 overflow-hidden">
+          {(viewMode === 'REFLOW' || viewMode === 'SPLIT') && (
+            <section
+              className={`geulsum-scroll overflow-y-auto px-6 py-8 md:px-10 ${
+                viewMode === 'SPLIT' ? 'w-1/2 border-r' : 'w-full'
+              }`}
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="mx-auto max-w-2xl">
+                {errorMessage && (
+                  <div className="mb-4 flex items-center justify-between rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+                    <span>{errorMessage}</span>
+                    <button type="button" onClick={clearError}>
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+                {statusMessage && !errorMessage && (
+                  <div
+                    className="mb-4 rounded-xl border px-4 py-2 text-xs font-medium"
+                    style={{ borderColor: 'var(--border)', background: 'var(--footnote-bg)', color: 'var(--footnote-ink)' }}
+                  >
+                    {statusMessage}
+                  </div>
+                )}
+
+                <article
+                  className="space-y-5 rounded-2xl border p-7 shadow-sm sm:p-9"
+                  style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+                >
+                  {activeDoc.paragraphs.map((para) => {
+                    const segEntries = segmentsByParagraph.get(para.index);
+                    if (!segEntries || segEntries.length === 0) {
+                      return (
+                        <p key={para.index} className="text-sm leading-relaxed opacity-55">
+                          {para.text}
+                        </p>
+                      );
+                    }
+
+                    if (para.isHeading) {
+                      const entry = segEntries[0];
+                      const active = entry.index === currentIndex;
+                      return (
+                        <h2
+                          key={para.index}
+                          onClick={() => playAt(entry.index)}
+                          className={`cursor-pointer border-b pb-2 font-extrabold leading-snug transition ${
+                            (para.headingLevel ?? 1) === 1 ? 'text-xl' : 'text-lg'
+                          }`}
+                          style={{
+                            borderColor: 'var(--border)',
+                            background: active ? 'var(--highlight-bg)' : 'transparent',
+                            borderRadius: active ? '6px' : '0',
+                            paddingLeft: active ? '6px' : '0',
+                          }}
+                        >
+                          <span ref={active ? activeSegRef : null}>{para.text}</span>
+                        </h2>
+                      );
+                    }
+
+                    return (
+                      <p key={para.index} className="text-[16px] leading-[1.85]">
+                        {segEntries.map(({ index, seg }) => {
+                          const active = index === currentIndex;
+                          if (seg.isFootnote) {
+                            return (
+                              <span
+                                key={seg.id}
+                                ref={active ? activeSegRef : null}
+                                onClick={() => playAt(index)}
+                                className="my-1.5 block cursor-pointer rounded-xl border px-3.5 py-2 text-xs leading-relaxed transition"
+                                style={{
+                                  borderColor: active ? 'var(--accent)' : 'var(--border)',
+                                  background: active ? 'var(--highlight-bg)' : 'var(--footnote-bg)',
+                                  color: active ? 'var(--ink)' : 'var(--footnote-ink)',
+                                }}
+                              >
+                                {seg.displayText}
+                              </span>
+                            );
+                          }
+
+                          return (
+                            <React.Fragment key={seg.id}>
+                              <span
+                                ref={active ? activeSegRef : null}
+                                onClick={() => playAt(index)}
+                                className="cursor-pointer rounded-sm px-0.5 transition"
+                                style={{
+                                  background: active ? 'var(--highlight-bg)' : 'transparent',
+                                  boxShadow: active ? '0 0 0 2px var(--highlight-ring)' : 'none',
+                                }}
+                              >
+                                {seg.displayText}
+                              </span>{' '}
+                              {seg.footnoteRefs.map((fnNum) => (
+                                <button
+                                  key={`${seg.id}_fn_${fnNum}`}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    playFootnoteOnce(fnNum);
+                                  }}
+                                  className="mr-1 inline-flex items-center rounded px-1.5 py-0.5 align-baseline text-[11px] font-bold transition hover:opacity-80"
+                                  style={{ background: 'var(--footnote-bg)', color: 'var(--footnote-ink)' }}
+                                >
+                                  각주 {fnNum}
+                                </button>
+                              ))}
+                            </React.Fragment>
+                          );
+                        })}
+                      </p>
+                    );
+                  })}
+                </article>
+              </div>
+            </section>
+          )}
+
+          {(viewMode === 'ORIGINAL' || viewMode === 'SPLIT') && (
+            <section className={viewMode === 'SPLIT' ? 'w-1/2' : 'w-full'}>
+              <PdfOriginalPane
+                rawFileData={activeDoc.rawFileData}
+                activePageIndex={currentSegment?.pageIndex ?? 0}
+                highlightRects={currentSegment?.rects ?? []}
+                totalPages={activeDoc.pageCount}
+              />
+            </section>
+          )}
+        </main>
+      </div>
+
+      {/* Footnote quick popup */}
+      {activeFootnotePopup && (
+        <div
+          className="fixed bottom-24 right-6 z-40 max-w-sm rounded-2xl border p-4 shadow-xl"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-xs font-bold" style={{ color: 'var(--accent)' }}>
+              각주 {activeFootnotePopup.number}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveFootnotePopup(null)}
+              className="rounded p-0.5 hover:opacity-70"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--ink)' }}>
+            {activeFootnotePopup.text}
+          </p>
+        </div>
+      )}
+
+      {/* Bottom Fixed Player Bar */}
+      <footer
+        className="flex h-20 shrink-0 items-center justify-between gap-4 border-t px-5"
+        style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div
+            className="hidden items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold md:inline-flex"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}
+          >
+            <FileText className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+            <span>Web Speech TTS</span>
+          </div>
+          <span className="truncate text-xs font-semibold" style={{ color: 'var(--muted)' }}>
+            {segments.length > 0 ? `${currentIndex + 1} / ${segments.length} 문장` : '0 문장'}
+            {currentSegment?.language === 'en-US' ? ' · EN' : ' · KO'}
+          </span>
+        </div>
+
+        {/* Transport buttons */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={prevParagraph}
+            className="rounded-lg p-2 hover:opacity-75"
+            aria-label="이전 문단"
+            title="이전 문단 (↑)"
+          >
+            <SkipBack className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={prevSentence}
+            className="rounded-lg p-2 hover:opacity-75"
+            aria-label="이전 문장"
+            title="이전 문장 (←)"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={togglePlay}
+            className="flex h-11 w-11 items-center justify-center rounded-full text-white shadow-md transition hover:scale-105"
+            style={{ background: 'var(--accent)' }}
+            aria-label={isPlaying ? '일시정지' : '재생'}
+            title="재생/일시정지 (Space)"
+          >
+            {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
+          </button>
+          <button
+            type="button"
+            onClick={nextSentence}
+            className="rounded-lg p-2 hover:opacity-75"
+            aria-label="다음 문장"
+            title="다음 문장 (→)"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={nextParagraph}
+            className="rounded-lg p-2 hover:opacity-75"
+            aria-label="다음 문단"
+            title="다음 문단 (↓)"
+          >
+            <SkipForward className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Speed & Volume */}
+        <div className="flex flex-1 items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              const steps = [0.8, 1.0, 1.2, 1.5, 1.8];
+              const next = steps.find((s) => s > ttsSettings.speechRate + 0.05) ?? steps[0];
+              setSpeechRate(next);
+            }}
+            className="rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-85"
+            style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}
+            title="클릭하여 배속 변경"
+          >
+            {ttsSettings.speechRate.toFixed(1)}x
+          </button>
+          <div className="hidden items-center gap-1.5 sm:flex">
+            <Volume2 className="h-4 w-4" style={{ color: 'var(--muted)' }} />
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={ttsSettings.volume}
+              onChange={(e) => updateTtsSettings({ volume: parseFloat(e.target.value) })}
+              className="w-20 accent-indigo-700"
+              aria-label="볼륨"
+            />
+          </div>
+        </div>
+      </footer>
+
+      <SettingsModal />
+    </div>
+  );
+}

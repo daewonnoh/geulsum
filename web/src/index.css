@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="SEPIA"] {
+  --bg: #f6f1e7;
+  --surface: #fffdf9;
+  --surface-2: #efe7d8;
+  --ink: #1e2433;
+  --muted: #5a6275;
+  --accent: #3730a3;
+  --accent-2: #4f46e5;
+  --border: #e2d8c5;
+  --highlight-bg: #fef08a;
+  --highlight-ring: rgba(234, 179, 8, 0.45);
+  --footnote-bg: #eef2ff;
+  --footnote-ink: #3730a3;
+}
+
+[data-theme="LIGHT"] {
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface-2: #e9edf7;
+  --ink: #141b2d;
+  --muted: #52607a;
+  --accent: #3730a3;
+  --accent-2: #4f46e5;
+  --border: #d7dfef;
+  --highlight-bg: #fef08a;
+  --highlight-ring: rgba(234, 179, 8, 0.45);
+  --footnote-bg: #eef2ff;
+  --footnote-ink: #3730a3;
+}
+
+[data-theme="DARK"] {
+  --bg: #0d1025;
+  --surface: #151a36;
+  --surface-2: #1d2447;
+  --ink: #eef2ff;
+  --muted: #a5b4fc;
+  --accent: #818cf8;
+  --accent-2: #6366f1;
+  --border: #28315e;
+  --highlight-bg: rgba(250, 204, 21, 0.28);
+  --highlight-ring: rgba(250, 204, 21, 0.55);
+  --footnote-bg: rgba(99, 102, 241, 0.2);
+  --footnote-ink: #c7d2fe;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+  background-color: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.geulsum-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.geulsum-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+.geulsum-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
