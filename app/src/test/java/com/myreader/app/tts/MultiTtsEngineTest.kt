@@ -72,4 +72,34 @@ class MultiTtsEngineTest {
         assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
         assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
     }
+
+    @Test
+    fun supertonicFiltersUnsupportedTokenIdsAndNormalizesKoreanSymbols() {
+        val processed = SupertonicOnnxTtsClient.preprocessText("「자유주의」·민주주의 50% e.g., 자유", "ko")
+        assertTrue(processed.startsWith("<ko>"))
+        assertTrue(processed.contains(java.text.Normalizer.normalize("50 퍼센트", java.text.Normalizer.Form.NFKD)))
+        assertTrue(processed.contains(java.text.Normalizer.normalize("예를 들어", java.text.Normalizer.Form.NFKD)))
+        assertTrue(!processed.contains("·"))
+        assertTrue(!processed.contains("「"))
+
+        // 가짜 indexer: 'a'와 'b'만 지원하고 나머지는 -1
+        val indexer = IntArray(65536) { -1 }
+        indexer['a'.code] = 10
+        indexer['b'.code] = 20
+        val ids = SupertonicOnnxTtsClient.mapTextToSupportedTokenIds("a·b「」漢", indexer)
+        assertEquals(2, ids.size)
+        assertTrue(ids.all { it >= 0L })
+        assertEquals(10L, ids[0])
+        assertEquals(20L, ids[1])
+    }
+
+    @Test
+    fun supertonicChunkingPrefersWordBoundaries() {
+        val sentence = "한국어 학술 논문에서 매우 긴 복문이 입력되더라도 어절 단위로 자연스럽게 분할되어 중간 발음이 씹히지 않고 명확하게 읽혀야 합니다."
+        val chunks = SupertonicOnnxTtsClient.chunkText(sentence, 65)
+        assertTrue(chunks.size >= 2)
+        assertTrue(chunks.all { it.length <= 65 })
+        // 공백으로 재결합했을 때 원문이 손실 없이 복원되는지 확인 (어절 중간 절단 없음)
+        assertEquals(sentence, chunks.joinToString(" "))
+    }
 }

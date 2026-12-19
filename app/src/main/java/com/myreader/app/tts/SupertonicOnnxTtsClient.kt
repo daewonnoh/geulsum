@@ -66,6 +66,21 @@ class SupertonicOnnxTtsClient(
 
     private val styleCache = mutableMapOf<String, VoiceStyleData>()
 
+    @Volatile
+    private var protectedCachePaths: Set<String> = emptySet()
+
+    fun setProtectedCachePaths(paths: Set<String>) {
+        protectedCachePaths = paths
+    }
+
+    fun computeCacheKey(text: String, voiceId: String, language: SpeechLanguage, synthSpeed: Float): String {
+        val cleanText = text.trim()
+        val langCode = if (language == SpeechLanguage.ENGLISH) "en" else "ko"
+        val resolvedVoice = voiceId.takeIf { VALID_VOICE_IDS.contains(it) } ?: "F1"
+        val clampedSpeed = synthSpeed.coerceIn(0.85f, 1.15f)
+        return sha256Hex("st2v2|$resolvedVoice|$langCode|${"%.2f".format(clampedSpeed)}|$DEFAULT_FLOW_STEPS|$cleanText")
+    }
+
     suspend fun synthesizeToFile(
         text: String,
         voiceId: String,
@@ -80,21 +95,24 @@ class SupertonicOnnxTtsClient(
             }
 
             val langCode = if (language == SpeechLanguage.ENGLISH) "en" else "ko"
-            val speed = (rate.coerceIn(0.6f, 2.0f) * 1.05f).coerceIn(0.65f, 2.1f)
+            // 배속은 MediaPlayer.playbackParams로 처리하여 ONNX latent 압축으로 인한 발음 씹힘을 방지합니다.
+            val speed = rate.coerceIn(0.85f, 1.15f)
             val resolvedVoice = voiceId.takeIf { VALID_VOICE_IDS.contains(it) } ?: "F1"
 
-            val cacheKey = sha256Hex("st2|$resolvedVoice|$langCode|${"%.2f".format(speed)}|$cleanText")
+            val cacheKey = computeCacheKey(cleanText, resolvedVoice, language, speed)
             val cachedFile = File(audioCacheDir, "$cacheKey.wav")
             if (cachedFile.exists() && cachedFile.length() > 1024L) {
+                runCatching { cachedFile.setLastModified(System.currentTimeMillis()) }
                 return@runCatching cachedFile
             }
 
             val pcmFloat = inferMutex.withLock {
                 ensureInitialized()
                 val style = loadVoiceStyle(resolvedVoice)
-                val maxLen = if (langCode == "ko") 120 else 300
+                val maxLen = if (langCode == "ko") 65 else 240
                 val chunks = chunkText(cleanText, maxLen)
-                val silenceSamples = (0.25f * sampleRate).roundToInt()
+                val sentenceSilenceSamples = (0.22f * sampleRate).roundToInt()
+                val clauseSilenceSamples = (0.10f * sampleRate).roundToInt()
                 val allSamples = ArrayList<Float>()
 
                 for ((i, chunk) in chunks.withIndex()) {
@@ -105,8 +123,11 @@ class SupertonicOnnxTtsClient(
                         totalStep = DEFAULT_FLOW_STEPS,
                         speed = speed
                     )
+                    applyEdgeFade(chunkWav, sampleRate)
                     if (i > 0) {
-                        repeat(silenceSamples) { allSamples.add(0f) }
+                        val prevEndsSentence = Regex("[.!?。]$").containsMatchIn(chunks[i - 1].trim())
+                        val gap = if (prevEndsSentence) sentenceSilenceSamples else clauseSilenceSamples
+                        repeat(gap) { allSamples.add(0f) }
                     }
                     for (s in chunkWav) allSamples.add(s)
                 }
@@ -197,9 +218,9 @@ class SupertonicOnnxTtsClient(
         val indexer = unicodeIndexer!!
         val processed = preprocessText(rawText, lang)
 
-        val textIds = LongArray(processed.length) { i ->
-            val cp = processed[i].code
-            if (cp in indexer.indices) indexer[cp].toLong() else 0L
+        val textIds = mapTextToSupportedTokenIds(processed, indexer)
+        if (textIds.isEmpty()) {
+            return FloatArray(max(1, (0.05f * sampleRate).roundToInt()))
         }
         val textLen = textIds.size
         val textMaskArr = FloatArray(textLen) { 1.0f }
@@ -339,12 +360,14 @@ class SupertonicOnnxTtsClient(
         styleCache.clear()
     }
 
-    private fun trimCacheIfNeeded(maxBytes: Long = 80L * 1024L * 1024L) {
+    private fun trimCacheIfNeeded(maxBytes: Long = 100L * 1024L * 1024L) {
+        val protected = protectedCachePaths
         val files = audioCacheDir.listFiles()?.filter { it.isFile && it.extension == "wav" } ?: return
         var total = files.sumOf { it.length() }
         if (total <= maxBytes) return
         for (f in files.sortedBy { it.lastModified() }) {
             if (total <= maxBytes * 3 / 4) break
+            if (f.absolutePath in protected) continue
             val len = f.length()
             if (f.delete()) total -= len
         }
@@ -358,7 +381,7 @@ class SupertonicOnnxTtsClient(
     companion object {
         const val ENGINE_PACKAGE = "__supertonic_onnx_tts__"
         const val ENGINE_LABEL = "Supertone Supertonic 2 (100% 오프라인 · 10성우)"
-        private const val DEFAULT_FLOW_STEPS = 5
+        private const val DEFAULT_FLOW_STEPS = 10
 
         private val VALID_VOICE_IDS = setOf("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")
 
@@ -388,8 +411,86 @@ class SupertonicOnnxTtsClient(
             VoiceOption("M5", "Supertonic M5 (Male · Academic)", "en-US", SpeechLanguage.ENGLISH, false, 500)
         )
 
+        /**
+         * unicode_indexer.json에서 음수(-1, 미지원 문자)를 완전히 제거해
+         * ONNX Gather 연산의 잘못된 토큰 매핑(웅얼거림·발음 씹힘)을 원천 차단합니다.
+         */
+        fun mapTextToSupportedTokenIds(processedText: String, indexer: IntArray): LongArray {
+            val out = ArrayList<Long>(processedText.length)
+            for (i in 0 until processedText.length) {
+                val cp = processedText[i].code
+                if (cp in indexer.indices) {
+                    val tokenId = indexer[cp]
+                    if (tokenId >= 0) {
+                        out.add(tokenId.toLong())
+                    }
+                }
+            }
+            return LongArray(out.size) { out[it] }
+        }
+
+        private fun applyEdgeFade(samples: FloatArray, sampleRate: Int) {
+            val fadeLen = ((0.005f * sampleRate).roundToInt()).coerceAtMost(samples.size / 2)
+            if (fadeLen <= 1) return
+            for (i in 0 until fadeLen) {
+                val gain = i.toFloat() / fadeLen.toFloat()
+                samples[i] *= gain
+                samples[samples.size - 1 - i] *= gain
+            }
+        }
+
         fun preprocessText(rawText: String, lang: String): String {
-            var text = Normalizer.normalize(rawText, Normalizer.Form.NFKD)
+            val safeLang = if (lang == "en") "en" else "ko"
+            var text = rawText
+            // 한국어/학술 문서에서 자주 나타나는 미지원 유니코드 기호를 NFKD 이전에 자연스러운 문자로 치환
+            val preReplacements = linkedMapOf(
+                "·" to ", ",
+                "ㆍ" to ", ",
+                "…" to ", ",
+                "「" to "\"",
+                "」" to "\"",
+                "『" to "\"",
+                "』" to "\"",
+                "〈" to " ",
+                "〉" to " ",
+                "《" to " ",
+                "》" to " ",
+                "【" to " ",
+                "】" to " ",
+                "Ⅰ" to if (safeLang == "ko") "1" else "I",
+                "Ⅱ" to if (safeLang == "ko") "2" else "II",
+                "Ⅲ" to if (safeLang == "ko") "3" else "III",
+                "Ⅳ" to if (safeLang == "ko") "4" else "IV",
+                "Ⅴ" to if (safeLang == "ko") "5" else "V",
+                "Ⅵ" to if (safeLang == "ko") "6" else "VI",
+                "Ⅶ" to if (safeLang == "ko") "7" else "VII",
+                "Ⅷ" to if (safeLang == "ko") "8" else "VIII",
+                "Ⅸ" to if (safeLang == "ko") "9" else "IX",
+                "Ⅹ" to if (safeLang == "ko") "10" else "X",
+                "①" to "1. ",
+                "②" to "2. ",
+                "③" to "3. ",
+                "④" to "4. ",
+                "⑤" to "5. ",
+                "⑥" to "6. ",
+                "⑦" to "7. ",
+                "⑧" to "8. ",
+                "⑨" to "9. ",
+                "⑩" to "10. "
+            )
+            for ((k, v) in preReplacements) {
+                text = text.replace(k, v)
+            }
+            if (safeLang == "ko") {
+                text = text.replace(Regex("(\\d)\\s*[~～]\\s*(\\d)"), "$1에서 $2")
+                text = text.replace("~", ", ").replace("～", ", ")
+                text = text.replace("%", " 퍼센트").replace("℃", " 도")
+                text = text.replace("@", " 골뱅이 ")
+                    .replace("e.g.,", "예를 들어, ")
+                    .replace("i.e.,", "즉, ")
+            }
+
+            text = Normalizer.normalize(text, Normalizer.Form.NFKD)
             // Remove surrogate-pair emojis and misc symbols
             text = text.replace(Regex("[\\u2600-\\u27BF]|\\p{So}"), "")
             val replacements = mapOf(
@@ -418,6 +519,8 @@ class SupertonicOnnxTtsClient(
                 text = text.replace(k, v)
             }
             text = text.replace(Regex("[♥☆♡©\\\\]"), "")
+            while (text.contains("\"\"")) text = text.replace("\"\"", "\"")
+            while (text.contains("''")) text = text.replace("''", "'")
             text = text.replace(" ,", ",")
                 .replace(" .", ".")
                 .replace(" !", "!")
@@ -425,11 +528,12 @@ class SupertonicOnnxTtsClient(
                 .replace(" ;", ";")
                 .replace(" :", ":")
                 .replace(" '", "'")
+            text = text.replace(Regex(",{2,}"), ",")
+            text = text.replace(Regex("\\.{2,}"), ".")
             text = text.replace(Regex("\\s+"), " ").trim()
-            if (text.isNotEmpty() && !Regex("[.!?;:,'\")\\]}…。」』】〉》›»]$").containsMatchIn(text)) {
+            if (text.isNotEmpty() && !Regex("[.!?;:,'\")\\]}]$").containsMatchIn(text)) {
                 text += "."
             }
-            val safeLang = if (lang == "en") "en" else "ko"
             return "<$safeLang>$text</$safeLang>"
         }
 
@@ -439,40 +543,72 @@ class SupertonicOnnxTtsClient(
             val result = mutableListOf<String>()
             val sentences = cleaned.split(Regex("(?<=[.!?。])\\s+"))
             val current = StringBuilder()
-            for (s in sentences) {
-                val part = s.trim()
-                if (part.isEmpty()) continue
-                if (current.isEmpty()) {
-                    if (part.length <= maxLen) {
-                        current.append(part)
-                    } else {
-                        var start = 0
-                        while (start < part.length) {
-                            val end = (start + maxLen).coerceAtMost(part.length)
-                            result.add(part.substring(start, end).trim())
-                            start = end
-                        }
-                    }
-                } else if (current.length + 1 + part.length <= maxLen) {
-                    current.append(' ').append(part)
-                } else {
-                    result.add(current.toString())
+
+            fun flushCurrent() {
+                if (current.isNotEmpty()) {
+                    result.add(current.toString().trim())
                     current.clear()
-                    if (part.length <= maxLen) {
-                        current.append(part)
-                    } else {
-                        var start = 0
-                        while (start < part.length) {
-                            val end = (start + maxLen).coerceAtMost(part.length)
-                            result.add(part.substring(start, end).trim())
-                            start = end
+                }
+            }
+
+            fun splitLongSegment(seg: String) {
+                val clauses = seg.split(Regex("(?<=[,;:])\\s+"))
+                for (clause in clauses) {
+                    val trimmedClause = clause.trim()
+                    if (trimmedClause.isEmpty()) continue
+                    if (trimmedClause.length <= maxLen) {
+                        if (current.isEmpty()) {
+                            current.append(trimmedClause)
+                        } else if (current.length + 1 + trimmedClause.length <= maxLen) {
+                            current.append(' ').append(trimmedClause)
+                        } else {
+                            flushCurrent()
+                            current.append(trimmedClause)
+                        }
+                        continue
+                    }
+                    // 절도 maxLen을 초과하면 어절(공백) 단위로 분할해 단어 중간 절단을 방지
+                    val words = trimmedClause.split(Regex("\\s+"))
+                    for (word in words) {
+                        if (word.isEmpty()) continue
+                        if (word.length > maxLen) {
+                            flushCurrent()
+                            var start = 0
+                            while (start < word.length) {
+                                val end = (start + maxLen).coerceAtMost(word.length)
+                                result.add(word.substring(start, end))
+                                start = end
+                            }
+                        } else if (current.isEmpty()) {
+                            current.append(word)
+                        } else if (current.length + 1 + word.length <= maxLen) {
+                            current.append(' ').append(word)
+                        } else {
+                            flushCurrent()
+                            current.append(word)
                         }
                     }
                 }
             }
-            if (current.isNotEmpty()) {
-                result.add(current.toString())
+
+            for (s in sentences) {
+                val part = s.trim()
+                if (part.isEmpty()) continue
+                if (part.length <= maxLen) {
+                    if (current.isEmpty()) {
+                        current.append(part)
+                    } else if (current.length + 1 + part.length <= maxLen) {
+                        current.append(' ').append(part)
+                    } else {
+                        flushCurrent()
+                        current.append(part)
+                    }
+                } else {
+                    flushCurrent()
+                    splitLongSegment(part)
+                }
             }
+            flushCurrent()
             return result.ifEmpty { listOf(cleaned.take(maxLen)) }
         }
 

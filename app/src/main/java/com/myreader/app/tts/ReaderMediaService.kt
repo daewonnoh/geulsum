@@ -2,9 +2,10 @@ package com.myreader.app.tts
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Looper
+import android.os.PowerManager
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -57,7 +58,13 @@ object ReaderMediaBridge {
 
     fun startServiceIfNeeded(context: Context) {
         val intent = Intent(context, ReaderMediaService::class.java)
-        runCatching { context.startService(intent) }
+        runCatching {
+            if (isPlaying) {
+                ContextCompat.startForegroundService(context, intent)
+            } else {
+                context.startService(intent)
+            }
+        }
     }
 }
 
@@ -65,14 +72,32 @@ object ReaderMediaBridge {
 class ReaderMediaService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var player: TtsMediaPlayer? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Geulsum::TtsWakeLock").apply {
+            setReferenceCounted(false)
+        }
         val ttsPlayer = TtsMediaPlayer(Looper.getMainLooper())
         player = ttsPlayer
         mediaSession = MediaSession.Builder(this, ttsPlayer).build()
         ReaderMediaBridge.setStateListener {
+            syncWakeLock(ReaderMediaBridge.isPlaying)
             ttsPlayer.notifyBridgeChanged()
+        }
+    }
+
+    private fun syncWakeLock(playing: Boolean) {
+        val wl = wakeLock ?: return
+        runCatching {
+            if (playing) {
+                // 최대 30분 안전 타임아웃으로 문장 전환마다 갱신
+                wl.acquire(30L * 60L * 1000L)
+            } else if (wl.isHeld) {
+                wl.release()
+            }
         }
     }
 
@@ -82,6 +107,10 @@ class ReaderMediaService : MediaSessionService() {
 
     override fun onDestroy() {
         ReaderMediaBridge.setStateListener(null)
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        wakeLock = null
         mediaSession?.run {
             player.release()
             release()
@@ -112,7 +141,7 @@ class ReaderMediaService : MediaSessionService() {
                 .build()
 
             val mediaItem = MediaItem.Builder()
-                .setMediaId("myreader_tts")
+                .setMediaId("geulsum_tts")
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle(ReaderMediaBridge.currentTitle)
@@ -125,7 +154,7 @@ class ReaderMediaService : MediaSessionService() {
                 .setAvailableCommands(commands)
                 .setPlayWhenReady(ReaderMediaBridge.isPlaying, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                 .setPlaybackState(if (ReaderMediaBridge.isPlaying) STATE_READY else STATE_IDLE)
-                .setPlaylist(listOf(MediaItemData.Builder("myreader_tts").setMediaItem(mediaItem).build()))
+                .setPlaylist(listOf(MediaItemData.Builder("geulsum_tts").setMediaItem(mediaItem).build()))
                 .setCurrentMediaItemIndex(0)
                 .build()
         }

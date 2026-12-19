@@ -2,7 +2,9 @@ package com.myreader.app.tts
 
 import android.content.Context
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.os.Bundle
+import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -14,9 +16,11 @@ import com.myreader.app.model.TtsEngineInfo
 import com.myreader.app.model.TtsSettings
 import com.myreader.app.model.VoiceOption
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,14 +50,18 @@ data class PlaybackState(
 
 /**
  * 삼성 갤럭시(삼성 TTS + Google TTS 엔진 전환) 및 범용 안드로이드 기기를 지원하는
- * 무료 온디바이스 TTS 관리자.
+ * 글숨(Geulsum) TTS 재생 관리자.
  */
-class MyReaderTtsManager(
+class GeulsumTtsManager(
     private val context: Context,
-    private val onProgressChanged: (segmentIndex: Int, totalSegments: Int) -> Unit = { _, _ -> }
+    @Volatile private var onProgressChanged: (segmentIndex: Int, totalSegments: Int) -> Unit = { _, _ -> }
 ) {
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    fun setProgressListener(listener: (segmentIndex: Int, totalSegments: Int) -> Unit) {
+        onProgressChanged = listener
+    }
 
     private var tts: TextToSpeech? = null
     private var voiceMap: Map<String, Voice> = emptyMap()
@@ -66,10 +74,24 @@ class MyReaderTtsManager(
     val supertonicModelState: StateFlow<SupertonicModelState> = supertonicModelManager.state
     private val edgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var edgePlayJob: Job? = null
-    private var edgePrefetchJob: Job? = null
+    private var prefetchKey: String? = null
+    private var prefetchDeferred: Deferred<Result<File>>? = null
     private var supertonicDownloadJob: Job? = null
     private var sleepTimerJob: Job? = null
-    private var edgeMediaPlayer: MediaPlayer? = null
+    private var reusableMediaPlayer: MediaPlayer? = null
+    private var currentPlayingFilePath: String? = null
+    private var consecutiveErrorCount: Int = 0
+
+    private val audioFocusController = PlaybackAudioFocusController(
+        context = context,
+        isAppPlaybackActive = { playingFlag },
+        isMediaPlayerCurrentlyPlaying = {
+            runCatching { reusableMediaPlayer?.isPlaying == true }.getOrDefault(false)
+        },
+        onExternalAudioInterrupt = { reason ->
+            pause(statusMessage = reason)
+        }
+    )
 
     private var segments: List<SpeechSegment> = emptyList()
     private var footnotes: Map<String, FootnoteItem> = emptyMap()
@@ -161,7 +183,12 @@ class MyReaderTtsManager(
             return
         }
 
+        if (!audioFocusController.requestFocusAndStartMonitoring()) {
+            return
+        }
+
         val targetIndex = index.coerceIn(0, segments.lastIndex)
+        consecutiveErrorCount = 0
         playingFlag = true
         _state.update {
             it.copy(
@@ -175,16 +202,18 @@ class MyReaderTtsManager(
         speakSegment(targetIndex)
     }
 
-    fun pause() {
+    fun pause(statusMessage: String? = null) {
         playingFlag = false
         utteranceNonce++
+        audioFocusController.abandonFocusAndStopMonitoring()
         stopEdgePlayback()
         runCatching { tts?.stop() }
         _state.update {
             it.copy(
                 isPlaying = false,
                 isPaused = true,
-                currentWordRange = null
+                currentWordRange = null,
+                statusMessage = statusMessage ?: it.statusMessage
             )
         }
     }
@@ -299,9 +328,9 @@ class MyReaderTtsManager(
 
         val nonce = ++utteranceNonce
         val sampleText = if (option.language == SpeechLanguage.KOREAN) {
-            "안녕하세요. 마이리더 논문 낭독 성우 미리듣기입니다."
+            "안녕하세요. 글숨 논문 낭독 성우 미리듣기입니다."
         } else {
-            "Hello. This is a preview of the English voice for reading academic papers."
+            "Hello. This is a Geulsum English voice preview for reading academic papers."
         }
 
         if (isFileBasedEngineSelected()) {
@@ -446,7 +475,9 @@ class MyReaderTtsManager(
         supertonicDownloadJob?.cancel()
         playingFlag = false
         utteranceNonce++
+        audioFocusController.abandonFocusAndStopMonitoring()
         stopEdgePlayback()
+        releaseMediaPlayer()
         supertonicClient.release()
         edgeScope.cancel()
         runCatching {
@@ -492,6 +523,7 @@ class MyReaderTtsManager(
         val listener = TextToSpeech.OnInitListener { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val instance = tts ?: return@OnInitListener
+                runCatching { instance.setAudioAttributes(audioFocusController.speechAudioAttributes) }
                 configureListener(instance)
                 scanEnginesAndVoices(instance, enginePackage)
                 onReady?.invoke()
@@ -671,134 +703,240 @@ class MyReaderTtsManager(
         val voiceName = resolveFileEngineVoiceName(targetLang)
         val (rate, pitch) = resolveAudioParams(isFootnote = seg.isFootnote)
         val textToSpeak = seg.spokenText.take(2800)
+        val reqKey = "${currentSettings.enginePackage}|$voiceName|${targetLang.name}|${"%.2f".format(rate)}|$textToSpeak"
 
         edgePlayJob = edgeScope.launch {
-            val res = synthesizeWithActiveFileEngine(textToSpeak, voiceName, targetLang, rate, pitch)
+            val res = obtainSynthesizedFileWithRetry(
+                reqKey = reqKey,
+                text = textToSpeak,
+                voiceName = voiceName,
+                language = targetLang,
+                rate = rate,
+                pitch = pitch,
+                isFootnote = seg.isFootnote
+            )
             if (nonce != utteranceNonce || !playingFlag) return@launch
             res.onSuccess { file ->
-                // 현재 문장 재생이 시작된 직후에 다음 문장 1개를 미리 받아 동시 요청 충돌 방지
+                consecutiveErrorCount = 0
+                currentPlayingFilePath = file.absolutePath
+                supertonicClient.setProtectedCachePaths(setOf(file.absolutePath))
+
+                // 현재 문장 재생이 시작된 직후에 다음 문장 1개를 미리 합성 (In-flight 재사용)
                 segments.getOrNull(index + 1)?.let { nextSeg ->
                     val nextLang = if (currentSettings.autoSwitchLanguage) nextSeg.language else SpeechLanguage.KOREAN
                     val nextVoice = resolveFileEngineVoiceName(nextLang)
                     val (nextRate, nextPitch) = resolveAudioParams(isFootnote = nextSeg.isFootnote)
-                    edgePrefetchJob?.cancel()
-                    edgePrefetchJob = edgeScope.launch {
-                        synthesizeWithActiveFileEngine(nextSeg.spokenText.take(2800), nextVoice, nextLang, nextRate, nextPitch)
-                    }
-                }
-                playMp3File(
-                    file = file,
-                    onCompleted = {
-                        if (nonce != utteranceNonce || !playingFlag) return@playMp3File
-                        val nextIdx = index + 1
-                        if (nextIdx >= segments.size) {
-                            playingFlag = false
-                            _state.update {
-                                it.copy(
-                                    isPlaying = false,
-                                    isPaused = false,
-                                    currentWordRange = null,
-                                    activeFootnote = null,
-                                    statusMessage = "문서 끝까지 모두 읽었습니다."
-                                )
-                            }
-                            return@playMp3File
-                        }
-                        val nextSeg = segments[nextIdx]
-                        if (checkSleepTimerStopBeforeNext(seg, nextSeg, nextIdx)) {
-                            return@playMp3File
-                        }
-                        if (stopAtReferences && !seg.isReferenceSection && nextSeg.isReferenceSection) {
-                            playingFlag = false
-                            _state.update {
-                                it.copy(
-                                    isPlaying = false,
-                                    isPaused = true,
-                                    currentSegmentIndex = nextIdx,
-                                    currentWordRange = null,
-                                    activeFootnote = null,
-                                    statusMessage = "참고문헌 구간에서 자동 정지했습니다."
-                                )
-                            }
-                            onProgressChanged(nextIdx, segments.size)
-                            return@playMp3File
-                        }
-                        speakSegment(nextIdx)
-                    },
-                    onError = { msg ->
-                        playingFlag = false
-                        _state.update {
-                            it.copy(
-                                isPlaying = false,
-                                isPaused = true,
-                                statusMessage = msg
+                    val nextText = nextSeg.spokenText.take(2800)
+                    val nextKey = "${currentSettings.enginePackage}|$nextVoice|${nextLang.name}|${"%.2f".format(nextRate)}|$nextText"
+                    if (prefetchKey != nextKey || prefetchDeferred?.isActive != true) {
+                        prefetchKey = nextKey
+                        prefetchDeferred = edgeScope.async {
+                            synthesizeWithActiveFileEngine(
+                                text = nextText,
+                                voiceName = nextVoice,
+                                language = nextLang,
+                                rate = nextRate,
+                                pitch = nextPitch,
+                                isFootnote = nextSeg.isFootnote
                             )
                         }
                     }
+                }
+                val isSupertonic = currentSettings.enginePackage == SupertonicOnnxTtsClient.ENGINE_PACKAGE
+                val mpSpeed = if (isSupertonic) currentSettings.speechRate.coerceIn(0.5f, 3.0f) else 1.0f
+                playMp3File(
+                    file = file,
+                    playbackSpeed = mpSpeed,
+                    onCompleted = {
+                        if (nonce != utteranceNonce || !playingFlag) return@playMp3File
+                        edgeScope.launch {
+                            if (nonce != utteranceNonce || !playingFlag) return@launch
+                            advanceToNextSegment(index, seg)
+                        }
+                    },
+                    onError = { msg ->
+                        if (nonce != utteranceNonce || !playingFlag) return@playMp3File
+                        handleSegmentFailure(index, seg, msg)
+                    }
                 )
             }.onFailure { err ->
-                playingFlag = false
+                if (nonce != utteranceNonce || !playingFlag) return@launch
                 val msg = if (currentSettings.enginePackage == EdgeNeuralTtsClient.ENGINE_PACKAGE) {
                     "Edge Neural 연결 실패 (오프라인이거나 일시적 오류). 삼성/Google TTS로 전환 가능합니다."
                 } else {
                     err.message ?: "음성 합성에 실패했습니다. 설정창에서 엔진 설정을 확인해 주세요."
                 }
-                _state.update {
-                    it.copy(
-                        isPlaying = false,
-                        isPaused = true,
-                        statusMessage = msg
-                    )
-                }
+                handleSegmentFailure(index, seg, msg)
             }
         }
     }
 
+    private suspend fun obtainSynthesizedFileWithRetry(
+        reqKey: String,
+        text: String,
+        voiceName: String,
+        language: SpeechLanguage,
+        rate: Float,
+        pitch: Float,
+        isFootnote: Boolean
+    ): Result<File> {
+        val deferred = if (prefetchKey == reqKey) prefetchDeferred else null
+        if (deferred != null) {
+            prefetchKey = null
+            prefetchDeferred = null
+            val preRes = deferred.await()
+            if (preRes.isSuccess) return preRes
+        }
+        val first = synthesizeWithActiveFileEngine(text, voiceName, language, rate, pitch, isFootnote)
+        if (first.isSuccess) return first
+        delay(350L)
+        return synthesizeWithActiveFileEngine(text, voiceName, language, rate, pitch, isFootnote)
+    }
+
+    private fun advanceToNextSegment(index: Int, seg: SpeechSegment) {
+        val nextIdx = index + 1
+        if (nextIdx >= segments.size) {
+            playingFlag = false
+            audioFocusController.abandonFocusAndStopMonitoring()
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isPaused = false,
+                    currentWordRange = null,
+                    activeFootnote = null,
+                    statusMessage = "문서 끝까지 모두 읽었습니다."
+                )
+            }
+            return
+        }
+        val nextSeg = segments[nextIdx]
+        if (checkSleepTimerStopBeforeNext(seg, nextSeg, nextIdx)) {
+            audioFocusController.abandonFocusAndStopMonitoring()
+            return
+        }
+        if (stopAtReferences && !seg.isReferenceSection && nextSeg.isReferenceSection) {
+            playingFlag = false
+            audioFocusController.abandonFocusAndStopMonitoring()
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    isPaused = true,
+                    currentSegmentIndex = nextIdx,
+                    currentWordRange = null,
+                    activeFootnote = null,
+                    statusMessage = "참고문헌 구간에서 자동 정지했습니다."
+                )
+            }
+            onProgressChanged(nextIdx, segments.size)
+            return
+        }
+        speakSegment(nextIdx)
+    }
+
+    private fun handleSegmentFailure(index: Int, seg: SpeechSegment, msg: String) {
+        consecutiveErrorCount++
+        if (consecutiveErrorCount < 3 && index + 1 < segments.size) {
+            _state.update { it.copy(statusMessage = "일시적 오류로 다음 문장으로 건너뜁니다. ($consecutiveErrorCount/3)") }
+            edgeScope.launch {
+                delay(250L)
+                if (playingFlag) {
+                    advanceToNextSegment(index, seg)
+                }
+            }
+            return
+        }
+        playingFlag = false
+        audioFocusController.abandonFocusAndStopMonitoring()
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isPaused = true,
+                statusMessage = msg
+            )
+        }
+    }
+
+    private fun getOrCreateMediaPlayer(): MediaPlayer {
+        val existing = reusableMediaPlayer
+        if (existing != null) return existing
+        return MediaPlayer().apply {
+            setAudioAttributes(audioFocusController.speechAudioAttributes)
+            runCatching { setWakeMode(context.applicationContext, PowerManager.PARTIAL_WAKE_LOCK) }
+        }.also { reusableMediaPlayer = it }
+    }
+
+    private fun releaseMediaPlayer() {
+        runCatching { reusableMediaPlayer?.release() }
+        reusableMediaPlayer = null
+        currentPlayingFilePath = null
+    }
+
     private fun playMp3File(
         file: File,
+        playbackSpeed: Float = 1.0f,
         onCompleted: () -> Unit,
         onError: (String) -> Unit
     ) {
+        val nonce = utteranceNonce
+        audioFocusController.notifySelfPlaybackTransition()
         runCatching {
-            edgeMediaPlayer?.release()
             val vol = currentSettings.volume.coerceIn(0f, 1f)
-            val mp = MediaPlayer().apply {
-                setDataSource(file.absolutePath)
-                setVolume(vol, vol)
-                prepare()
-                setOnCompletionListener { completedPlayer ->
-                    runCatching { completedPlayer.release() }
-                    if (edgeMediaPlayer === completedPlayer) {
-                        edgeMediaPlayer = null
-                    }
+            val mp = getOrCreateMediaPlayer()
+            mp.reset()
+            mp.setAudioAttributes(audioFocusController.speechAudioAttributes)
+            runCatching { mp.setWakeMode(context.applicationContext, PowerManager.PARTIAL_WAKE_LOCK) }
+            mp.setDataSource(file.absolutePath)
+            mp.setVolume(vol, vol)
+            mp.setOnCompletionListener {
+                if (nonce == utteranceNonce) {
                     onCompleted()
                 }
-                setOnErrorListener { errPlayer, _, _ ->
-                    runCatching { errPlayer.release() }
-                    if (edgeMediaPlayer === errPlayer) {
-                        edgeMediaPlayer = null
-                    }
-                    onError("오디오 재생 중 오류가 발생했습니다.")
-                    true
-                }
-                start()
             }
-            edgeMediaPlayer = mp
+            mp.setOnErrorListener { _, what, _ ->
+                if (what == MediaPlayer.MEDIA_ERROR_SERVER_DIED) {
+                    releaseMediaPlayer()
+                }
+                if (nonce == utteranceNonce) {
+                    onError("오디오 재생 중 오류가 발생했습니다.")
+                }
+                true
+            }
+            mp.setOnPreparedListener { prepared ->
+                if (nonce != utteranceNonce) return@setOnPreparedListener
+                if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.02f) {
+                    runCatching {
+                        prepared.playbackParams = PlaybackParams().setSpeed(playbackSpeed.coerceIn(0.5f, 3.0f))
+                    }
+                }
+                audioFocusController.notifySelfPlaybackTransition()
+                runCatching { prepared.start() }.onFailure { err ->
+                    onError(err.message ?: "오디오를 시작할 수 없습니다.")
+                }
+            }
+            mp.prepareAsync()
         }.onFailure { err ->
-            onError(err.message ?: "MP3 오디오를 재생할 수 없습니다.")
+            releaseMediaPlayer()
+            onError(err.message ?: "오디오 파일을 재생할 수 없습니다.")
         }
     }
 
     private fun stopEdgePlayback() {
         edgePlayJob?.cancel()
         edgePlayJob = null
-        edgePrefetchJob?.cancel()
-        edgePrefetchJob = null
         runCatching {
-            edgeMediaPlayer?.stop()
-            edgeMediaPlayer?.release()
+            val mp = reusableMediaPlayer
+            if (mp != null) {
+                mp.setOnCompletionListener(null)
+                mp.setOnPreparedListener(null)
+                mp.setOnErrorListener(null)
+                if (mp.isPlaying) {
+                    mp.stop()
+                }
+                mp.reset()
+            }
         }
-        edgeMediaPlayer = null
+        currentPlayingFilePath = null
+        supertonicClient.setProtectedCachePaths(emptySet())
     }
 
     private fun isFileBasedEnginePackage(pkg: String?): Boolean {
@@ -840,12 +978,18 @@ class MyReaderTtsManager(
         voiceName: String,
         language: SpeechLanguage,
         rate: Float,
-        pitch: Float
+        pitch: Float,
+        isFootnote: Boolean = false
     ): Result<File> {
         val pkg = currentSettings.enginePackage ?: EdgeNeuralTtsClient.ENGINE_PACKAGE
         return when (pkg) {
             EdgeNeuralTtsClient.ENGINE_PACKAGE -> edgeClient.synthesizeToFile(text, voiceName, rate, pitch)
-            SupertonicOnnxTtsClient.ENGINE_PACKAGE -> supertonicClient.synthesizeToFile(text, voiceName, language, rate)
+            SupertonicOnnxTtsClient.ENGINE_PACKAGE -> {
+                // Supertonic 2는 내부 속도를 1.0f(각주 구분 시 0.96f)로 고정해 발음 씹힘을 방지하고
+                // 실제 배속은 MediaPlayer.playbackParams로 적용합니다.
+                val synthSpeed = if (isFootnote && currentSettings.distinctFootnoteTone) 0.96f else 1.0f
+                supertonicClient.synthesizeToFile(text, voiceName, language, synthSpeed)
+            }
             else -> cloudAndCustomClient.synthesizeToFile(
                 enginePackage = pkg,
                 text = text,
@@ -1087,6 +1231,7 @@ class MyReaderTtsManager(
     private fun stopInternal(resetFootnote: Boolean) {
         playingFlag = false
         utteranceNonce++
+        audioFocusController.abandonFocusAndStopMonitoring()
         stopEdgePlayback()
         runCatching { tts?.stop() }
         if (resetFootnote) {

@@ -2,6 +2,12 @@
 
 글숨(Geulsum)의 주요 버전별 변경 사항입니다.
 
+## [v0.9.19] - 2026-12-19
+- **통화·타 앱·웹 브라우저 오디오 자동 일시 정지**: `AudioFocusRequest`, `AudioPlaybackCallback`, `AudioRecordingCallback`, 통화 모드 감지(`OnModeChangedListener`), 이어폰 분리 감지를 연동해 외부 오디오/통화 시 낭독 자동 일시 정지
+- **장시간 백그라운드 낭독 안정화**: `GeulsumTtsManager`를 `GeulsumApp` 싱글톤으로 승격, `WAKE_LOCK` + 포그라운드 서비스 연동, 단일 `MediaPlayer` 재사용·`prepareAsync()`·자동 재시도/건너뛰기, Edge WebSocket 타임아웃(18초) 및 In-flight 프리페치 재사용 적용
+- **Supertonic 2 발음 씹힘·웅얼거림 개선**: 미지원 문자(`-1` 토큰 ID) 완전 필터링, 한국어 기호/약어(`·`, `「」`, `%`, `e.g.,`, `i.e.,`, `@`) 사전 정규화, 한국어 65자 어절 단위 청킹, Flow 스텝 5→10 상향, ONNX 내부 속도 고정(`1.0f`) 및 `MediaPlayer.playbackParams` 배속 분리
+- **글숨(Geulsum) 파일·코드·브랜딩 일원화**: `GeulsumApp`, `GeulsumTtsManager`, `GeulsumTheme`, `Theme.Geulsum`, 성우 미리듣기 멘트 및 설정창 헤더를 글숨으로 통일
+
 ## [v0.9.6] - 2026-12-18
 - **스캔 PDF OCR 지원**: Google ML Kit(한글·영문) 기반 `PdfOcrParser`를 추가해 텍스트 레이어가 없는 스캔 PDF도 인식·낭독 가능하도록 개선
 - **기호형 각주 인식 개선**: 숫자형 외 기호형 각주 정규식 및 레이아웃 분석 보완

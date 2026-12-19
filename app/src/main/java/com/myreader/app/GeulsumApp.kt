@@ -1,10 +1,15 @@
 package com.myreader.app
 
 import android.app.Application
+import com.myreader.app.tts.GeulsumTtsManager
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import java.io.File
 
-class MyReaderApp : Application() {
+class GeulsumApp : Application() {
+    val ttsManager: GeulsumTtsManager by lazy {
+        GeulsumTtsManager(applicationContext)
+    }
+
     override fun onCreate() {
         super.onCreate()
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()

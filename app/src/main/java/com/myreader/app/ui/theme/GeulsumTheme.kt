@@ -80,7 +80,7 @@ private val DarkReaderPalette = ReaderPalette(
 val LocalReaderPalette = staticCompositionLocalOf { LightReaderPalette }
 
 @Composable
-fun MyReaderTheme(
+fun GeulsumTheme(
     themeMode: ReaderThemeMode,
     content: @Composable () -> Unit
 ) {

@@ -139,7 +139,7 @@ fun SettingsBottomSheet(
             ) {
                 Column {
                     Text(
-                        text = "리더 설정",
+                        text = "글숨 설정",
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.ink

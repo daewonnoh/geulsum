@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -61,7 +62,9 @@ class EdgeNeuralTtsClient(private val cacheDir: File) {
             for (attempt in delaysMs.indices) {
                 if (delaysMs[attempt] > 0L) delay(delaysMs[attempt])
                 try {
-                    val result = requestAudioBytes(cleanText, voiceName, rateStr, pitchStr)
+                    val result = withTimeout(18_000L) {
+                        requestAudioBytes(cleanText, voiceName, rateStr, pitchStr)
+                    }
                     if (result.size > 256) {
                         bytes = result
                         break

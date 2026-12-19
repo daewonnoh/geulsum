@@ -23,7 +23,7 @@ import com.myreader.app.ui.LibraryScreen
 import com.myreader.app.ui.MainViewModel
 import com.myreader.app.ui.ReaderScreen
 import com.myreader.app.ui.SettingsBottomSheet
-import com.myreader.app.ui.theme.MyReaderTheme
+import com.myreader.app.ui.theme.GeulsumTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MyReaderTheme(themeMode = themeMode) {
+            GeulsumTheme(themeMode = themeMode) {
                 val openDoc = readerState.openDocument
                 if (openDoc == null) {
                     LibraryScreen(

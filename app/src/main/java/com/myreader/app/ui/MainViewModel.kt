@@ -31,8 +31,9 @@ import com.myreader.app.model.TtsSettings
 import com.myreader.app.model.VoiceOption
 import com.myreader.app.parser.SmartTextProcessor
 import com.myreader.app.parser.SpeechQueueBuilder
+import com.myreader.app.GeulsumApp
 import com.myreader.app.tts.AudioExporter
-import com.myreader.app.tts.MyReaderTtsManager
+import com.myreader.app.tts.GeulsumTtsManager
 import com.myreader.app.tts.PlaybackState
 import com.myreader.app.tts.ReaderMediaBridge
 import com.myreader.app.tts.SupertonicModelState
@@ -120,15 +121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _readerState = MutableStateFlow(ReaderUiState())
     val readerState: StateFlow<ReaderUiState> = _readerState.asStateFlow()
 
-    private val ttsManager = MyReaderTtsManager(
-        context = application,
-        onProgressChanged = { segIdx, total ->
-            val docId = _readerState.value.openDocument?.id ?: return@MyReaderTtsManager
-            viewModelScope.launch {
-                documentRepository.saveProgress(docId, segIdx, total)
-            }
-        }
-    )
+    private val ttsManager: GeulsumTtsManager = (application as GeulsumApp).ttsManager
 
     val playbackState: StateFlow<PlaybackState> = ttsManager.state
     val supertonicModelState: StateFlow<SupertonicModelState> = ttsManager.supertonicModelState
@@ -190,6 +183,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             documentRepository.ensureSampleDocument()
         }
+        ttsManager.setProgressListener { segIdx, total ->
+            val docId = _readerState.value.openDocument?.id ?: return@setProgressListener
+            viewModelScope.launch {
+                documentRepository.saveProgress(docId, segIdx, total)
+            }
+        }
         ttsManager.initialize(ttsSettings.value, filterConfig.value.stopAtReferences)
 
         ReaderMediaBridge.onPlay = { ttsManager.togglePlayPause() }
@@ -198,14 +197,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ReaderMediaBridge.onPrevious = { ttsManager.prevSentence() }
 
         viewModelScope.launch {
+            var lastServicePlayingState = false
             playbackState.collect { pb ->
                 val docTitle = _readerState.value.openDocument?.title ?: "글숨"
                 val seg = _readerState.value.segments.getOrNull(pb.currentSegmentIndex)
                 val subtitle = seg?.displayText?.take(45) ?: "논문 낭독 준비"
                 ReaderMediaBridge.updateState(docTitle, subtitle, pb.isPlaying)
-                if (pb.isPlaying) {
+                if (pb.isPlaying && !lastServicePlayingState) {
                     ReaderMediaBridge.startServiceIfNeeded(getApplication())
                 }
+                lastServicePlayingState = pb.isPlaying
             }
         }
 
@@ -810,6 +811,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         voiceMemoManager.release()
-        ttsManager.shutdown()
+        // 백그라운드/화면 꺼짐 중 Activity 회수에도 낭독이 계속되도록 ttsManager는 Application 수명주기로 유지
     }
 }
