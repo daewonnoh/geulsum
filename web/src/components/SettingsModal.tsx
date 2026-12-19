@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Download, Loader2, Trash2, X } from 'lucide-react';
 import { useReaderStore } from '../store/useReaderStore';
 import {
   FOOTNOTE_MODE_LABELS,
+  SUPERTONIC_VOICES,
   TABLE_MATH_MODE_LABELS,
+  TTS_ENGINE_LABELS,
   type FootnoteMode,
   type TableMathMode,
+  type TtsEngineId,
 } from '../types/document';
 import { webSpeechClient, type WebVoiceOption } from '../tts/webSpeechClient';
 
@@ -15,16 +18,22 @@ export const SettingsModal: React.FC = () => {
     setSettingsOpen,
     ttsSettings,
     filterConfig,
+    supertonicStatus,
     setFootnoteMode,
     toggleFilterOption,
     setTableMathMode,
     updateTtsSettings,
+    refreshSupertonicStatus,
+    downloadSupertonicModel,
+    cancelSupertonicDownload,
+    deleteSupertonicModel,
   } = useReaderStore();
 
   const [voices, setVoices] = useState<WebVoiceOption[]>([]);
 
   useEffect(() => {
     if (!settingsOpen) return;
+    void refreshSupertonicStatus();
     const load = () => setVoices(webSpeechClient.getVoices());
     load();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -35,7 +44,7 @@ export const SettingsModal: React.FC = () => {
         window.speechSynthesis.onvoiceschanged = null;
       }
     };
-  }, [settingsOpen]);
+  }, [settingsOpen, refreshSupertonicStatus]);
 
   if (!settingsOpen) return null;
 
@@ -53,7 +62,7 @@ export const SettingsModal: React.FC = () => {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold">낭독 · 스마트 필터 설정</h2>
+          <h2 className="text-lg font-extrabold">낭독 · 음성 엔진 · 필터 설정</h2>
           <button
             type="button"
             onClick={() => setSettingsOpen(false)}
@@ -63,6 +72,240 @@ export const SettingsModal: React.FC = () => {
             <X className="h-5 w-5" />
           </button>
         </div>
+
+        {/* TTS Engine Selector */}
+        <section className="mb-6 space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+            음성 합성 엔진
+          </h3>
+          <select
+            value={ttsSettings.engineId}
+            onChange={(e) => updateTtsSettings({ engineId: e.target.value as TtsEngineId })}
+            className="w-full rounded-xl border px-3 py-2.5 text-sm font-semibold"
+            style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
+          >
+            {(Object.keys(TTS_ENGINE_LABELS) as TtsEngineId[]).map((id) => (
+              <option key={id} value={id}>
+                {TTS_ENGINE_LABELS[id].label} — {TTS_ENGINE_LABELS[id].desc}
+              </option>
+            ))}
+          </select>
+
+          {/* Engine-specific controls */}
+          {ttsSettings.engineId === 'web-speech' && (
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold">한국어 성우</label>
+                <select
+                  value={ttsSettings.koreanVoiceName ?? ''}
+                  onChange={(e) => updateTtsSettings({ koreanVoiceName: e.target.value || null })}
+                  className="w-full rounded-xl border px-2.5 py-2 text-xs"
+                  style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
+                >
+                  <option value="">자동 선택 (최적 성우)</option>
+                  {koVoices.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">영어 성우</label>
+                <select
+                  value={ttsSettings.englishVoiceName ?? ''}
+                  onChange={(e) => updateTtsSettings({ englishVoiceName: e.target.value || null })}
+                  className="w-full rounded-xl border px-2.5 py-2 text-xs"
+                  style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
+                >
+                  <option value="">자동 선택 (최적 성우)</option>
+                  {enVoices.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {ttsSettings.engineId === 'supertonic' && (
+            <div
+              className="mt-3 space-y-3 rounded-xl border p-3.5"
+              style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold">Supertonic 2 오프라인 모델</div>
+                  <div className="truncate text-[11px]" style={{ color: 'var(--muted)' }}>
+                    {supertonicStatus.statusText}
+                  </div>
+                </div>
+                {supertonicStatus.isDownloading ? (
+                  <button
+                    type="button"
+                    onClick={cancelSupertonicDownload}
+                    className="shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-bold"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+                  >
+                    취소
+                  </button>
+                ) : supertonicStatus.isInstalled ? (
+                  <button
+                    type="button"
+                    onClick={() => void deleteSupertonicModel()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold text-red-600"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> 삭제
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void downloadSupertonicModel()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white"
+                    style={{ background: 'var(--accent)' }}
+                  >
+                    <Download className="h-3.5 w-3.5" /> 다운로드
+                  </button>
+                )}
+              </div>
+
+              {supertonicStatus.isDownloading && (
+                <div className="space-y-1">
+                  <div className="h-2 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
+                    <div
+                      className="h-full transition-all duration-150"
+                      style={{ width: `${Math.round(supertonicStatus.progress * 100)}%`, background: 'var(--accent)' }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--muted)' }}>
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <span>{Math.round(supertonicStatus.progress * 100)}% 완료</span>
+                  </div>
+                </div>
+              )}
+
+              {supertonicStatus.errorMessage && (
+                <div className="text-xs text-red-600">{supertonicStatus.errorMessage}</div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">한국어 성우</label>
+                  <select
+                    value={ttsSettings.supertonicKoVoice}
+                    onChange={(e) => updateTtsSettings({ supertonicKoVoice: e.target.value })}
+                    className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                  >
+                    {SUPERTONIC_VOICES.map((v) => (
+                      <option key={v.id} value={v.id}>{v.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">영어 성우</label>
+                  <select
+                    value={ttsSettings.supertonicEnVoice}
+                    onChange={(e) => updateTtsSettings({ supertonicEnVoice: e.target.value })}
+                    className="w-full rounded-lg border px-2 py-1.5 text-xs"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                  >
+                    {SUPERTONIC_VOICES.map((v) => (
+                      <option key={v.id} value={v.id}>{v.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {ttsSettings.engineId === 'google-cloud' && (
+            <div className="mt-3 space-y-2 rounded-xl border p-3.5" style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}>
+              <label className="block text-xs font-semibold">Google Cloud TTS API Key</label>
+              <input
+                type="password"
+                value={ttsSettings.googleCloudApiKey}
+                onChange={(e) => updateTtsSettings({ googleCloudApiKey: e.target.value })}
+                placeholder="AIza..."
+                className="w-full rounded-lg border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+              />
+              <p className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                API 키는 현재 브라우저 로컬 저장소에만 보관되며 외부 서버로 전송되지 않습니다.
+              </p>
+            </div>
+          )}
+
+          {ttsSettings.engineId === 'azure-speech' && (
+            <div className="mt-3 space-y-2 rounded-xl border p-3.5" style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-semibold">Azure Speech Key</label>
+                  <input
+                    type="password"
+                    value={ttsSettings.azureSpeechKey}
+                    onChange={(e) => updateTtsSettings({ azureSpeechKey: e.target.value })}
+                    placeholder="구독 키 입력"
+                    className="w-full rounded-lg border px-3 py-2 text-xs"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">리전</label>
+                  <input
+                    type="text"
+                    value={ttsSettings.azureSpeechRegion}
+                    onChange={(e) => updateTtsSettings({ azureSpeechRegion: e.target.value })}
+                    placeholder="koreacentral"
+                    className="w-full rounded-lg border px-2.5 py-2 text-xs"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {ttsSettings.engineId === 'custom-openai' && (
+            <div className="mt-3 space-y-2 rounded-xl border p-3.5" style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}>
+              <input
+                type="text"
+                value={ttsSettings.customTtsBaseUrl}
+                onChange={(e) => updateTtsSettings({ customTtsBaseUrl: e.target.value })}
+                placeholder="서버 URL (예: http://localhost:8880/v1)"
+                className="w-full rounded-lg border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={ttsSettings.customTtsModel}
+                  onChange={(e) => updateTtsSettings({ customTtsModel: e.target.value })}
+                  placeholder="모델 (tts-1)"
+                  className="w-full rounded-lg border px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                />
+                <input
+                  type="text"
+                  value={ttsSettings.customTtsVoice}
+                  onChange={(e) => updateTtsSettings({ customTtsVoice: e.target.value })}
+                  placeholder="음성 (alloy)"
+                  className="w-full rounded-lg border px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                />
+              </div>
+              <input
+                type="password"
+                value={ttsSettings.customTtsApiKey}
+                onChange={(e) => updateTtsSettings({ customTtsApiKey: e.target.value })}
+                placeholder="API Key (선택)"
+                className="w-full rounded-lg border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+              />
+            </div>
+          )}
+        </section>
 
         <section className="mb-6">
           <h3 className="mb-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
@@ -119,7 +362,7 @@ export const SettingsModal: React.FC = () => {
           ))}
         </section>
 
-        <section className="mb-6">
+        <section>
           <h3 className="mb-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
             표 · 수식 처리
           </h3>
@@ -143,47 +386,6 @@ export const SettingsModal: React.FC = () => {
               );
             })}
           </div>
-        </section>
-
-        <section className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
-            음성 (Web Speech API)
-          </h3>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">한국어 성우</label>
-            <select
-              value={ttsSettings.koreanVoiceName ?? ''}
-              onChange={(e) => updateTtsSettings({ koreanVoiceName: e.target.value || null })}
-              className="w-full rounded-xl border px-3 py-2 text-sm"
-              style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
-            >
-              <option value="">자동 선택 (권장)</option>
-              {koVoices.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {v.name} ({v.lang})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold">영어 성우</label>
-            <select
-              value={ttsSettings.englishVoiceName ?? ''}
-              onChange={(e) => updateTtsSettings({ englishVoiceName: e.target.value || null })}
-              className="w-full rounded-xl border px-3 py-2 text-sm"
-              style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
-            >
-              <option value="">자동 선택 (권장)</option>
-              {enVoices.map((v) => (
-                <option key={v.name} value={v.name}>
-                  {v.name} ({v.lang})
-                </option>
-              ))}
-            </select>
-          </div>
-          <p className="rounded-xl border px-3 py-2 text-xs leading-relaxed" style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--muted)' }}>
-            <strong>Phase 1 안내:</strong> 현재는 설치 없이 바로 실행되는 브라우저 기본 음성(Web Speech API)으로 동작합니다. 다음 단계에서 Supertonic 2 (ONNX WebGPU/WASM 10성우 오프라인) 엔진이 추가됩니다.
-          </p>
         </section>
       </div>
     </div>

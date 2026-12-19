@@ -37,6 +37,40 @@ export type SleepTimerMode =
 
 export type SpeechLanguage = 'ko-KR' | 'en-US';
 
+export type TtsEngineId =
+  | 'web-speech'
+  | 'supertonic'
+  | 'google-cloud'
+  | 'azure-speech'
+  | 'custom-openai';
+
+export const TTS_ENGINE_LABELS: Record<TtsEngineId, { label: string; desc: string }> = {
+  'web-speech': { label: '브라우저 기본 음성', desc: '설치 없음 · 즉시 실행 (Web Speech API)' },
+  supertonic: { label: 'Supertonic 2 (오프라인)', desc: '10성우 고품질 · 약 251MB 1회 다운로드' },
+  'google-cloud': { label: 'Google Cloud TTS', desc: '월 100만 자 무료 (API 키 직접 입력)' },
+  'azure-speech': { label: 'Azure AI Speech', desc: '월 50만 자 무료 (API 키 직접 입력)' },
+  'custom-openai': { label: '커스텀 OpenAI 호환 서버', desc: 'CosyVoice / Kokoro 등 로컬 서버 연결' },
+};
+
+export interface SupertonicVoiceInfo {
+  id: string;
+  label: string;
+  gender: 'F' | 'M';
+}
+
+export const SUPERTONIC_VOICES: SupertonicVoiceInfo[] = [
+  { id: 'F1', label: 'F1 (여성 · 차분한 낭독)', gender: 'F' },
+  { id: 'F2', label: 'F2 (여성 · 밝은 톤)', gender: 'F' },
+  { id: 'F3', label: 'F3 (여성 · 또렷한 발성)', gender: 'F' },
+  { id: 'F4', label: 'F4 (여성 · 부드러운 톤)', gender: 'F' },
+  { id: 'F5', label: 'F5 (여성 · 안정적 내레이션)', gender: 'F' },
+  { id: 'M1', label: 'M1 (남성 · 차분한 낭독)', gender: 'M' },
+  { id: 'M2', label: 'M2 (남성 · 중저음)', gender: 'M' },
+  { id: 'M3', label: 'M3 (남성 · 밝은 톤)', gender: 'M' },
+  { id: 'M4', label: 'M4 (남성 · 또렷한 발성)', gender: 'M' },
+  { id: 'M5', label: 'M5 (남성 · 안정적 내레이션)', gender: 'M' },
+];
+
 export type HighlightColor = 'YELLOW' | 'GREEN' | 'BLUE' | 'PINK';
 
 export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
@@ -116,8 +150,11 @@ export interface SmartFilterConfig {
 }
 
 export interface TtsSettings {
+  engineId: TtsEngineId;
   koreanVoiceName: string | null;
   englishVoiceName: string | null;
+  supertonicKoVoice: string;
+  supertonicEnVoice: string;
   autoSwitchLanguage: boolean;
   speechRate: number;
   pitch: number;
@@ -125,6 +162,13 @@ export interface TtsSettings {
   footnoteMode: FootnoteMode;
   announceFootnoteCue: boolean;
   distinctFootnoteTone: boolean;
+  googleCloudApiKey: string;
+  azureSpeechKey: string;
+  azureSpeechRegion: string;
+  customTtsBaseUrl: string;
+  customTtsApiKey: string;
+  customTtsModel: string;
+  customTtsVoice: string;
 }
 
 export interface SpeechSegment {
@@ -156,8 +200,11 @@ export const DEFAULT_SMART_FILTER: SmartFilterConfig = {
 };
 
 export const DEFAULT_TTS_SETTINGS: TtsSettings = {
+  engineId: 'web-speech',
   koreanVoiceName: null,
   englishVoiceName: null,
+  supertonicKoVoice: 'F1',
+  supertonicEnVoice: 'F1',
   autoSwitchLanguage: true,
   speechRate: 1.0,
   pitch: 1.0,
@@ -165,4 +212,11 @@ export const DEFAULT_TTS_SETTINGS: TtsSettings = {
   footnoteMode: 'INLINE_READ',
   announceFootnoteCue: true,
   distinctFootnoteTone: true,
+  googleCloudApiKey: '',
+  azureSpeechKey: '',
+  azureSpeechRegion: 'koreacentral',
+  customTtsBaseUrl: '',
+  customTtsApiKey: '',
+  customTtsModel: 'tts-1',
+  customTtsVoice: 'alloy',
 };

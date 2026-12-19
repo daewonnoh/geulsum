@@ -4,6 +4,7 @@ import type {
   ParsedDocument,
   ReaderThemeMode,
   ReaderViewMode,
+  SleepTimerMode,
   SmartFilterConfig,
   SpeechSegment,
   TableMathMode,
@@ -14,7 +15,30 @@ import { createSamplePaper } from '../core/samplePaper';
 import { buildSpeechQueue } from '../core/speechQueue';
 import { parseDocumentFile } from '../parsers';
 import { webSpeechClient } from '../tts/webSpeechClient';
+import { supertonicClient } from '../tts/supertonicClient';
+import { cloudByokClient } from '../tts/cloudByokClient';
+import { supertonicModelStore, type SupertonicModelStatus } from '../tts/supertonicModelStore';
 import { detectLanguage, processForSpeech } from '../core/smartFilter';
+
+const SETTINGS_STORAGE_KEY = 'geulsum_web_tts_settings_v1';
+
+function loadSavedSettings(): TtsSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_TTS_SETTINGS };
+    return { ...DEFAULT_TTS_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_TTS_SETTINGS };
+  }
+}
+
+function saveSettings(settings: TtsSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 interface ReaderState {
   documents: ParsedDocument[];
@@ -22,6 +46,7 @@ interface ReaderState {
   segments: SpeechSegment[];
   currentIndex: number;
   isPlaying: boolean;
+  isSynthesizing: boolean;
   isLoadingFile: boolean;
   errorMessage: string | null;
   statusMessage: string | null;
@@ -35,6 +60,8 @@ interface ReaderState {
 
   filterConfig: SmartFilterConfig;
   ttsSettings: TtsSettings;
+  sleepTimerMode: SleepTimerMode;
+  supertonicStatus: SupertonicModelStatus;
 
   // Actions
   loadFile: (file: File) => Promise<void>;
@@ -58,74 +85,193 @@ interface ReaderState {
 
   setSpeechRate: (rate: number) => void;
   setFootnoteMode: (mode: FootnoteMode) => void;
-  toggleFilterOption: (key: 'stripHanjaInParentheses' | 'skipInlineCitations' | 'normalizeAcademicAbbr' | 'stopAtReferences') => void;
+  setSleepTimerMode: (mode: SleepTimerMode) => void;
+  toggleFilterOption: (
+    key: 'stripHanjaInParentheses' | 'skipInlineCitations' | 'normalizeAcademicAbbr' | 'stopAtReferences',
+  ) => void;
   setTableMathMode: (mode: TableMathMode) => void;
   updateTtsSettings: (patch: Partial<TtsSettings>) => void;
+  refreshSupertonicStatus: () => Promise<void>;
+  downloadSupertonicModel: () => Promise<void>;
+  cancelSupertonicDownload: () => void;
+  deleteSupertonicModel: () => Promise<void>;
   clearError: () => void;
 }
 
 const initialSample = createSamplePaper();
+const initialSettings = loadSavedSettings();
 const initialQueue = buildSpeechQueue(
   initialSample,
-  DEFAULT_TTS_SETTINGS.footnoteMode,
+  initialSettings.footnoteMode,
   DEFAULT_SMART_FILTER,
-  DEFAULT_TTS_SETTINGS.announceFootnoteCue,
+  initialSettings.announceFootnoteCue,
 );
+
+let activeAudioEl: HTMLAudioElement | null = null;
+let activeAudioUrl: string | null = null;
+let playbackToken = 0;
+let sleepTimerHandle: ReturnType<typeof setTimeout> | null = null;
+
+function stopAllAudio() {
+  playbackToken++;
+  webSpeechClient.stop();
+  if (activeAudioEl) {
+    activeAudioEl.onended = null;
+    activeAudioEl.onerror = null;
+    activeAudioEl.pause();
+    activeAudioEl.src = '';
+    activeAudioEl = null;
+  }
+  if (activeAudioUrl) {
+    URL.revokeObjectURL(activeAudioUrl);
+    activeAudioUrl = null;
+  }
+}
 
 function getActiveDoc(docs: ParsedDocument[], id: string): ParsedDocument {
   return docs.find((d) => d.id === id) ?? docs[0];
 }
 
-function updateMediaSession(doc: ParsedDocument, seg: SpeechSegment | undefined, isPlaying: boolean) {
-  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-  try {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: doc.title,
-      artist: seg?.isFootnote ? `각주 ${seg.footnoteNumber}` : '글숨 Web',
-      album: seg ? `${seg.paragraphIndex + 1}문단` : '',
-    });
-    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
-  } catch {
-    // ignore unsupported environments
-  }
-}
-
 export const useReaderStore = create<ReaderState>((set, get) => {
-  const speakCurrent = () => {
+  const updateMediaSession = (doc: ParsedDocument, seg: SpeechSegment | undefined, isPlaying: boolean) => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: doc.title,
+        artist: seg?.isFootnote ? `각주 ${seg.footnoteNumber}` : '글숨 Web',
+        album: seg ? `${seg.paragraphIndex + 1}문단` : '',
+      });
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+      navigator.mediaSession.setActionHandler('play', () => {
+        if (!get().isPlaying) get().togglePlay();
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        if (get().isPlaying) get().pause();
+      });
+      navigator.mediaSession.setActionHandler('nexttrack', () => get().nextSentence());
+      navigator.mediaSession.setActionHandler('previoustrack', () => get().prevSentence());
+    } catch {
+      // ignore unsupported browsers
+    }
+  };
+
+  const synthesizeBlobForSegment = async (seg: SpeechSegment, settings: TtsSettings): Promise<Blob> => {
+    if (settings.engineId === 'supertonic') {
+      const voiceId =
+        settings.autoSwitchLanguage && seg.language === 'en-US'
+          ? settings.supertonicEnVoice
+          : settings.supertonicKoVoice;
+      return supertonicClient.synthesize(seg.spokenText, voiceId, seg.language, 1.0);
+    }
+    return cloudByokClient.synthesize(seg.spokenText, seg.language, seg.isFootnote, settings);
+  };
+
+  const prefetchNext = (startIdx: number, settings: TtsSettings) => {
+    if (settings.engineId === 'web-speech') return;
+    const state = get();
+    const nextSeg = state.segments[startIdx + 1];
+    if (!nextSeg) return;
+    if (state.filterConfig.stopAtReferences && nextSeg.isReferenceSection) return;
+    void synthesizeBlobForSegment(nextSeg, settings).catch(() => {});
+  };
+
+  const advanceAfterSegment = () => {
+    const latest = get();
+    if (!latest.isPlaying) return;
+    const curSeg = latest.segments[latest.currentIndex];
+    const nextSeg = latest.segments[latest.currentIndex + 1];
+
+    // Check paragraph / chapter sleep timer
+    if (latest.sleepTimerMode === 'END_OF_PARAGRAPH' && (!nextSeg || nextSeg.paragraphIndex !== curSeg?.paragraphIndex)) {
+      stopAllAudio();
+      set({ isPlaying: false, sleepTimerMode: 'OFF', statusMessage: '수면 타이머(현재 문단 끝)로 정지했습니다.' });
+      return;
+    }
+    if (latest.sleepTimerMode === 'END_OF_CHAPTER' && nextSeg?.isHeading && nextSeg.headingLevel === 1) {
+      stopAllAudio();
+      set({ isPlaying: false, sleepTimerMode: 'OFF', statusMessage: '수면 타이머(현재 챕터 끝)로 정지했습니다.' });
+      return;
+    }
+
+    if (latest.currentIndex + 1 < latest.segments.length) {
+      set({ currentIndex: latest.currentIndex + 1 });
+      void speakCurrent();
+    } else {
+      set({ isPlaying: false, isSynthesizing: false, statusMessage: '문서 끝까지 낭독을 마쳤습니다.' });
+    }
+  };
+
+  const speakCurrent = async () => {
     const state = get();
     const seg = state.segments[state.currentIndex];
     if (!seg) {
-      set({ isPlaying: false });
+      set({ isPlaying: false, isSynthesizing: false });
       return;
     }
     const doc = getActiveDoc(state.documents, state.activeDocId);
     if (state.filterConfig.stopAtReferences && seg.isReferenceSection) {
-      webSpeechClient.stop();
-      set({ isPlaying: false, statusMessage: '참고문헌 구간에 도달하여 자동 정지했습니다.' });
+      stopAllAudio();
+      set({ isPlaying: false, isSynthesizing: false, statusMessage: '참고문헌 구간에 도달하여 자동 정지했습니다.' });
       updateMediaSession(doc, seg, false);
       return;
     }
 
     updateMediaSession(doc, seg, true);
-    webSpeechClient.speak(
-      seg.spokenText,
-      seg.language,
-      seg.isFootnote,
-      state.ttsSettings,
-      () => {
-        const latest = get();
-        if (!latest.isPlaying) return;
-        if (latest.currentIndex + 1 < latest.segments.length) {
-          set({ currentIndex: latest.currentIndex + 1 });
-          speakCurrent();
-        } else {
-          set({ isPlaying: false, statusMessage: '문서 끝까지 낭독을 마쳤습니다.' });
-        }
-      },
-      (err) => {
-        set({ isPlaying: false, errorMessage: err });
-      },
-    );
+
+    // 1. Web Speech API (default zero-install)
+    if (state.ttsSettings.engineId === 'web-speech') {
+      set({ isSynthesizing: false });
+      webSpeechClient.speak(
+        seg.spokenText,
+        seg.language,
+        seg.isFootnote,
+        state.ttsSettings,
+        () => advanceAfterSegment(),
+        (err) => set({ isPlaying: false, errorMessage: err }),
+      );
+      return;
+    }
+
+    // 2. Blob-based engines (Supertonic 2 ONNX Web / BYOK Cloud / Custom OpenAI)
+    stopAllAudio();
+    const myToken = playbackToken;
+    set({ isSynthesizing: true, errorMessage: null });
+
+    try {
+      const blob = await synthesizeBlobForSegment(seg, state.ttsSettings);
+      if (myToken !== playbackToken || !get().isPlaying) {
+        set({ isSynthesizing: false });
+        return;
+      }
+
+      const url = URL.createObjectURL(blob);
+      activeAudioUrl = url;
+      const audio = new Audio(url);
+      audio.volume = Math.max(0, Math.min(1, get().ttsSettings.volume));
+      audio.playbackRate = Math.max(0.5, Math.min(2.5, get().ttsSettings.speechRate));
+      audio.preservesPitch = true;
+      activeAudioEl = audio;
+
+      audio.onended = () => {
+        if (myToken !== playbackToken) return;
+        advanceAfterSegment();
+      };
+      audio.onerror = () => {
+        if (myToken !== playbackToken) return;
+        set({ isPlaying: false, isSynthesizing: false, errorMessage: '오디오 재생 중 오류가 발생했습니다.' });
+      };
+
+      set({ isSynthesizing: false });
+      await audio.play();
+      prefetchNext(get().currentIndex, get().ttsSettings);
+    } catch (e) {
+      if (myToken !== playbackToken) return;
+      set({
+        isPlaying: false,
+        isSynthesizing: false,
+        errorMessage: e instanceof Error ? e.message : '음성 합성 중 오류가 발생했습니다.',
+      });
+    }
   };
 
   const rebuildQueue = (
@@ -150,6 +296,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     segments: initialQueue,
     currentIndex: 0,
     isPlaying: false,
+    isSynthesizing: false,
     isLoadingFile: false,
     errorMessage: null,
     statusMessage: null,
@@ -162,11 +309,20 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     activeFootnotePopup: null,
 
     filterConfig: { ...DEFAULT_SMART_FILTER },
-    ttsSettings: { ...DEFAULT_TTS_SETTINGS },
+    ttsSettings: initialSettings,
+    sleepTimerMode: 'OFF',
+    supertonicStatus: {
+      isInstalled: false,
+      isDownloading: false,
+      progress: 0,
+      statusText: '상태 확인 중...',
+      installedSizeMb: 0,
+      errorMessage: null,
+    },
 
     loadFile: async (file: File) => {
-      webSpeechClient.stop();
-      set({ isLoadingFile: true, errorMessage: null, isPlaying: false, statusMessage: '문서를 분석하고 있습니다...' });
+      stopAllAudio();
+      set({ isLoadingFile: true, errorMessage: null, isPlaying: false, isSynthesizing: false, statusMessage: '문서를 분석하고 있습니다...' });
       try {
         const doc = await parseDocumentFile(file);
         const state = get();
@@ -195,7 +351,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     },
 
     selectDocument: (docId) => {
-      webSpeechClient.stop();
+      stopAllAudio();
       const state = get();
       const doc = getActiveDoc(state.documents, docId);
       const { nextQueue } = rebuildQueue(
@@ -209,6 +365,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
         segments: nextQueue,
         currentIndex: 0,
         isPlaying: false,
+        isSynthesizing: false,
         viewMode: doc.format === 'PDF' ? state.viewMode : 'REFLOW',
         statusMessage: null,
       });
@@ -228,6 +385,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       if (!fn) return;
       const lang = detectLanguage(fn.text);
       const spoken = processForSpeech(fn.text, state.filterConfig, lang);
+      stopAllAudio();
       set({ isPlaying: false, activeFootnotePopup: { number: fnNum, text: fn.text } });
       webSpeechClient.speak(
         spoken,
@@ -242,41 +400,39 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     togglePlay: () => {
       const state = get();
       if (state.isPlaying) {
-        webSpeechClient.stop();
-        set({ isPlaying: false });
+        stopAllAudio();
+        set({ isPlaying: false, isSynthesizing: false });
         updateMediaSession(getActiveDoc(state.documents, state.activeDocId), state.segments[state.currentIndex], false);
       } else {
         set({ isPlaying: true, errorMessage: null, statusMessage: null });
-        speakCurrent();
+        void speakCurrent();
       }
     },
 
     pause: () => {
-      webSpeechClient.stop();
-      set({ isPlaying: false });
+      stopAllAudio();
+      set({ isPlaying: false, isSynthesizing: false });
     },
 
     playAt: (index) => {
       const state = get();
       if (index < 0 || index >= state.segments.length) return;
       set({ currentIndex: index, isPlaying: true, errorMessage: null, statusMessage: null });
-      speakCurrent();
+      void speakCurrent();
     },
 
     nextSentence: () => {
       const state = get();
       if (state.currentIndex + 1 >= state.segments.length) return;
-      const next = state.currentIndex + 1;
-      set({ currentIndex: next });
-      if (state.isPlaying) speakCurrent();
+      set({ currentIndex: state.currentIndex + 1 });
+      if (state.isPlaying) void speakCurrent();
     },
 
     prevSentence: () => {
       const state = get();
       if (state.currentIndex - 1 < 0) return;
-      const prev = state.currentIndex - 1;
-      set({ currentIndex: prev });
-      if (state.isPlaying) speakCurrent();
+      set({ currentIndex: state.currentIndex - 1 });
+      if (state.isPlaying) void speakCurrent();
     },
 
     nextParagraph: () => {
@@ -285,7 +441,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       const next = state.segments.findIndex((s) => s.paragraphIndex > curPara);
       if (next < 0) return;
       set({ currentIndex: next });
-      if (state.isPlaying) speakCurrent();
+      if (state.isPlaying) void speakCurrent();
     },
 
     prevParagraph: () => {
@@ -301,7 +457,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       }
       if (prev < 0) prev = 0;
       set({ currentIndex: prev });
-      if (state.isPlaying) speakCurrent();
+      if (state.isPlaying) void speakCurrent();
     },
 
     jumpToParagraph: (paraIndex) => {
@@ -309,14 +465,20 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       const target = state.segments.findIndex((s) => s.paragraphIndex >= paraIndex);
       if (target < 0) return;
       set({ currentIndex: target });
-      if (state.isPlaying) speakCurrent();
+      if (state.isPlaying) void speakCurrent();
     },
 
     setSpeechRate: (rate) => {
       const state = get();
       const clamped = Math.max(0.6, Math.min(2.2, Math.round(rate * 10) / 10));
-      set({ ttsSettings: { ...state.ttsSettings, speechRate: clamped } });
-      if (state.isPlaying) speakCurrent();
+      const nextSettings = { ...state.ttsSettings, speechRate: clamped };
+      saveSettings(nextSettings);
+      set({ ttsSettings: nextSettings });
+      if (activeAudioEl) {
+        activeAudioEl.playbackRate = clamped;
+      } else if (state.isPlaying && nextSettings.engineId === 'web-speech') {
+        void speakCurrent();
+      }
     },
 
     setFootnoteMode: (mode) => {
@@ -324,6 +486,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       const doc = getActiveDoc(state.documents, state.activeDocId);
       const curPara = state.segments[state.currentIndex]?.paragraphIndex ?? 0;
       const nextSettings = { ...state.ttsSettings, footnoteMode: mode };
+      saveSettings(nextSettings);
       const { nextQueue, nextIdx } = rebuildQueue(
         doc,
         mode,
@@ -332,7 +495,28 @@ export const useReaderStore = create<ReaderState>((set, get) => {
         curPara,
       );
       set({ ttsSettings: nextSettings, segments: nextQueue, currentIndex: nextIdx });
-      if (state.isPlaying) speakCurrent();
+      if (state.isPlaying) void speakCurrent();
+    },
+
+    setSleepTimerMode: (mode) => {
+      if (sleepTimerHandle) {
+        clearTimeout(sleepTimerHandle);
+        sleepTimerHandle = null;
+      }
+      const minutesMap: Partial<Record<SleepTimerMode, number>> = {
+        MIN_15: 15,
+        MIN_30: 30,
+        MIN_45: 45,
+        MIN_60: 60,
+      };
+      const mins = minutesMap[mode];
+      if (mins) {
+        sleepTimerHandle = setTimeout(() => {
+          stopAllAudio();
+          set({ isPlaying: false, sleepTimerMode: 'OFF', statusMessage: `수면 타이머(${mins}분)가 종료되어 재생을 멈췄습니다.` });
+        }, mins * 60 * 1000);
+      }
+      set({ sleepTimerMode: mode });
     },
 
     toggleFilterOption: (key) => {
@@ -368,7 +552,42 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     updateTtsSettings: (patch) => {
       const state = get();
       const nextSettings = { ...state.ttsSettings, ...patch };
+      saveSettings(nextSettings);
+      if (activeAudioEl && patch.volume !== undefined) {
+        activeAudioEl.volume = Math.max(0, Math.min(1, patch.volume));
+      }
       set({ ttsSettings: nextSettings });
+    },
+
+    refreshSupertonicStatus: async () => {
+      const status = await supertonicModelStore.checkStatus();
+      set({ supertonicStatus: status });
+    },
+
+    downloadSupertonicModel: async () => {
+      try {
+        await supertonicModelStore.downloadAll((status) => {
+          set({ supertonicStatus: status });
+        });
+      } catch (e) {
+        const cur = await supertonicModelStore.checkStatus();
+        set({
+          supertonicStatus: {
+            ...cur,
+            errorMessage: e instanceof Error ? e.message : '다운로드 중 오류가 발생했습니다.',
+          },
+        });
+      }
+    },
+
+    cancelSupertonicDownload: () => {
+      supertonicModelStore.cancelDownload();
+    },
+
+    deleteSupertonicModel: async () => {
+      supertonicClient.release();
+      const status = await supertonicModelStore.deleteAll();
+      set({ supertonicStatus: status });
     },
 
     clearError: () => set({ errorMessage: null }),

@@ -7,6 +7,7 @@ import {
   FilePlus2,
   FileText,
   Filter,
+  Loader2,
   Moon,
   Pause,
   Play,
@@ -15,6 +16,7 @@ import {
   SkipForward,
   Smartphone,
   Sun,
+  Timer,
   Volume2,
   X,
 } from 'lucide-react';
@@ -25,6 +27,7 @@ import {
   type FootnoteMode,
   type ReaderThemeMode,
   type ReaderViewMode,
+  type SleepTimerMode,
 } from './types/document';
 import { PdfOriginalPane } from './components/PdfOriginalPane';
 import { SettingsModal } from './components/SettingsModal';
@@ -48,6 +51,7 @@ export default function App() {
     segments,
     currentIndex,
     isPlaying,
+    isSynthesizing,
     isLoadingFile,
     errorMessage,
     statusMessage,
@@ -58,6 +62,7 @@ export default function App() {
     activeFootnotePopup,
     filterConfig,
     ttsSettings,
+    sleepTimerMode,
     loadFile,
     selectDocument,
     setViewMode,
@@ -76,6 +81,7 @@ export default function App() {
     jumpToParagraph,
     setSpeechRate,
     setFootnoteMode,
+    setSleepTimerMode,
     toggleFilterOption,
     updateTtsSettings,
     clearError,
@@ -557,7 +563,15 @@ export default function App() {
           >
             <FileText className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
             <span className="max-w-[160px] truncate">
-              {webSpeechClient.getResolvedVoiceName(currentSegment?.language ?? 'ko-KR', ttsSettings) ?? 'Web Speech TTS'}
+              {ttsSettings.engineId === 'supertonic'
+                ? `Supertonic 2 · ${ttsSettings.supertonicKoVoice}`
+                : ttsSettings.engineId === 'google-cloud'
+                  ? 'Google Cloud TTS'
+                  : ttsSettings.engineId === 'azure-speech'
+                    ? 'Azure AI Speech'
+                    : ttsSettings.engineId === 'custom-openai'
+                      ? '커스텀 OpenAI TTS'
+                      : webSpeechClient.getResolvedVoiceName(currentSegment?.language ?? 'ko-KR', ttsSettings) ?? 'Web Speech TTS'}
             </span>
           </button>
           <span className="truncate text-xs font-semibold" style={{ color: 'var(--muted)' }}>
@@ -594,7 +608,13 @@ export default function App() {
             aria-label={isPlaying ? '일시정지' : '재생'}
             title="재생/일시정지 (Space)"
           >
-            {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
+            {isSynthesizing ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : isPlaying ? (
+              <Pause className="h-5 w-5" />
+            ) : (
+              <Play className="ml-0.5 h-5 w-5" />
+            )}
           </button>
           <button
             type="button"
@@ -618,6 +638,34 @@ export default function App() {
 
         {/* Speed & Volume */}
         <div className="flex flex-1 items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              const order: SleepTimerMode[] = ['OFF', 'MIN_15', 'MIN_30', 'END_OF_PARAGRAPH', 'END_OF_CHAPTER'];
+              const next = order[(order.indexOf(sleepTimerMode) + 1) % order.length];
+              setSleepTimerMode(next);
+            }}
+            className="hidden items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition hover:opacity-85 md:inline-flex"
+            style={{
+              borderColor: sleepTimerMode !== 'OFF' ? 'var(--accent)' : 'var(--border)',
+              background: sleepTimerMode !== 'OFF' ? 'var(--footnote-bg)' : 'var(--surface-2)',
+              color: sleepTimerMode !== 'OFF' ? 'var(--accent)' : 'var(--muted)',
+            }}
+            title="수면 타이머 전환"
+          >
+            <Timer className="h-3.5 w-3.5" />
+            <span>
+              {sleepTimerMode === 'OFF'
+                ? '타이머'
+                : sleepTimerMode === 'MIN_15'
+                  ? '15분'
+                  : sleepTimerMode === 'MIN_30'
+                    ? '30분'
+                    : sleepTimerMode === 'END_OF_PARAGRAPH'
+                      ? '문단 끝'
+                      : '챕터 끝'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => {
