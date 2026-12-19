@@ -998,11 +998,11 @@ private fun VoiceAndEngineTab(
         SupertonicOnnxTtsClient.ENGINE_PACKAGE -> {
             AlertDialog(
                 onDismissRequest = { setupDialogEngine = null },
-                title = { Text("Supertone Supertonic 2 오프라인 모델", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                title = { Text("Supertone Supertonic 3 오프라인 모델", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Wi-Fi로 1회(약 251MB)만 내려받으면 인터넷 없이 44.1kHz 고음질 한국어·영어 10성우를 무제한 사용할 수 있습니다.",
+                            text = "Wi-Fi로 1회(약 380MB)만 내려받으면 인터넷 없이 44.1kHz 고음질 31개 언어·10성우를 무제한 사용할 수 있습니다.",
                             fontSize = 12.sp
                         )
                         Text(

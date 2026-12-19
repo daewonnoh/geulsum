@@ -91,7 +91,7 @@ class SupertonicOnnxTtsClient(
             val cleanText = text.trim()
             if (cleanText.isEmpty()) throw IllegalArgumentException("빈 텍스트입니다.")
             if (!modelManager.isModelReady()) {
-                throw IllegalStateException("Supertonic 2 오프라인 모델이 설치되지 않았습니다. 설정창에서 모델을 먼저 다운로드해 주세요.")
+                throw IllegalStateException("Supertonic 3 오프라인 모델이 설치되지 않았습니다. 설정창에서 모델을 먼저 다운로드해 주세요.")
             }
 
             val langCode = if (language == SpeechLanguage.ENGLISH) "en" else "ko"
@@ -380,7 +380,7 @@ class SupertonicOnnxTtsClient(
 
     companion object {
         const val ENGINE_PACKAGE = "__supertonic_onnx_tts__"
-        const val ENGINE_LABEL = "Supertone Supertonic 2 (100% 오프라인 · 10성우)"
+        const val ENGINE_LABEL = "Supertone Supertonic 3 (100% 오프라인 · 10성우)"
         private const val DEFAULT_FLOW_STEPS = 10
 
         private val VALID_VOICE_IDS = setOf("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")

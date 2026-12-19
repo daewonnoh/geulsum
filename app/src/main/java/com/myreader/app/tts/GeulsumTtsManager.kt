@@ -1186,7 +1186,7 @@ class GeulsumTtsManager(
         )
         val supertonicEngine = TtsEngineInfo(
             packageName = SupertonicOnnxTtsClient.ENGINE_PACKAGE,
-            label = "Supertonic 2"
+            label = "Supertonic 3"
         )
         val googleCloudEngine = TtsEngineInfo(
             packageName = CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD,
