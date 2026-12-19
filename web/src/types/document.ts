@@ -46,7 +46,7 @@ export type TtsEngineId =
 
 export const TTS_ENGINE_LABELS: Record<TtsEngineId, { label: string; desc: string }> = {
   'web-speech': { label: '브라우저 기본 음성', desc: '설치 없음 · 즉시 실행 (Web Speech API)' },
-  supertonic: { label: 'Supertonic 2 (오프라인)', desc: '10성우 고품질 · 약 251MB 1회 다운로드' },
+  supertonic: { label: 'Supertonic 3 (오프라인)', desc: '10성우 고품질 · 31개 언어 · 약 380MB 1회 다운로드' },
   'google-cloud': { label: 'Google Cloud TTS', desc: '월 100만 자 무료 (API 키 직접 입력)' },
   'azure-speech': { label: 'Azure AI Speech', desc: '월 50만 자 무료 (API 키 직접 입력)' },
   'custom-openai': { label: '커스텀 OpenAI 호환 서버', desc: 'CosyVoice / Kokoro 등 로컬 서버 연결' },

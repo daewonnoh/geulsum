@@ -1,5 +1,5 @@
-const HF_BASE_URL = 'https://huggingface.co/Supertone/supertonic-2/resolve/main';
-const OPFS_ROOT_DIR = 'supertonic_v2';
+const HF_BASE_URL = 'https://huggingface.co/Supertone/supertonic-3/resolve/main';
+const OPFS_ROOT_DIR = 'supertonic_v3';
 
 export const REQUIRED_MODEL_FILES = [
   'onnx/tts.json',
@@ -29,7 +29,7 @@ export interface SupertonicModelStatus {
   errorMessage: string | null;
 }
 
-const TOTAL_ESTIMATED_BYTES = 251 * 1024 * 1024;
+const TOTAL_ESTIMATED_BYTES = 380 * 1024 * 1024;
 
 function isOpfsSupported(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function';
@@ -93,7 +93,7 @@ class SupertonicModelStore {
       progress: foundAll ? 1 : 0,
       statusText: foundAll
         ? `설치 완료 (${sizeMb}MB · 오프라인 10성우 사용 가능)`
-        : '미설치 (약 251MB · 1회 다운로드 후 오프라인 사용)',
+        : '미설치 (약 380MB · 1회 다운로드 후 오프라인 사용)',
       installedSizeMb: sizeMb,
       errorMessage: null,
     };
@@ -190,7 +190,7 @@ class SupertonicModelStore {
                 isInstalled: false,
                 isDownloading: true,
                 progress: Math.min(0.99, downloadedSoFar / TOTAL_ESTIMATED_BYTES),
-                statusText: `${rel.split('/').pop()} (${mb} MB / ~251 MB)`,
+                statusText: `${rel.split('/').pop()} (${mb} MB / ~380 MB)`,
                 installedSizeMb: Math.round(downloadedSoFar / (1024 * 1024)),
                 errorMessage: null,
               });

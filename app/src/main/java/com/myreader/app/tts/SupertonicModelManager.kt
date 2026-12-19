@@ -29,7 +29,7 @@ data class SupertonicModelState(
  */
 class SupertonicModelManager(baseFilesDir: File) {
 
-    val modelRootDir = File(baseFilesDir, "supertonic_v2")
+    val modelRootDir = File(baseFilesDir, "supertonic_v3")
     val onnxDir = File(modelRootDir, "onnx")
     val voiceStylesDir = File(modelRootDir, "voice_styles")
 
@@ -66,7 +66,7 @@ class SupertonicModelManager(baseFilesDir: File) {
             isInstalled = ready,
             isDownloading = false,
             progress = if (ready) 1f else 0f,
-            statusText = if (ready) "설치 완료 (${sizeMb}MB · 오프라인 10성우 사용 가능)" else "미설치 (약 251MB · Wi-Fi 권장)",
+            statusText = if (ready) "설치 완료 (${sizeMb}MB · 오프라인 10성우 사용 가능)" else "미설치 (약 380MB · Wi-Fi 권장)",
             installedSizeMb = sizeMb,
             errorMessage = null
         )
@@ -89,7 +89,7 @@ class SupertonicModelManager(baseFilesDir: File) {
             onnxDir.mkdirs()
             voiceStylesDir.mkdirs()
 
-            val totalEstimatedBytes = 251L * 1024L * 1024L
+            val totalEstimatedBytes = 380L * 1024L * 1024L
             var downloadedSoFar = 0L
 
             for ((idx, relPath) in REQUIRED_FILES.withIndex()) {
@@ -141,7 +141,7 @@ class SupertonicModelManager(baseFilesDir: File) {
                                     _state.update {
                                         it.copy(
                                             progress = pct,
-                                            statusText = "${targetFile.name} (${"%.1f".format(mb)} MB / ~251 MB)"
+                                            statusText = "${targetFile.name} (${"%.1f".format(mb)} MB / ~380 MB)"
                                         )
                                     }
                                 }
@@ -182,7 +182,7 @@ class SupertonicModelManager(baseFilesDir: File) {
     }
 
     companion object {
-        private const val HF_BASE_URL = "https://huggingface.co/Supertone/supertonic-2/resolve/main"
+        private const val HF_BASE_URL = "https://huggingface.co/Supertone/supertonic-3/resolve/main"
 
         val REQUIRED_FILES = listOf(
             "onnx/tts.json",

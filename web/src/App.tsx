@@ -564,7 +564,7 @@ export default function App() {
             <FileText className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
             <span className="max-w-[160px] truncate">
               {ttsSettings.engineId === 'supertonic'
-                ? `Supertonic 2 · ${ttsSettings.supertonicKoVoice}`
+                ? `Supertonic 3 · ${ttsSettings.supertonicKoVoice}`
                 : ttsSettings.engineId === 'google-cloud'
                   ? 'Google Cloud TTS'
                   : ttsSettings.engineId === 'azure-speech'
