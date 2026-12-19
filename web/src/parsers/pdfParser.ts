@@ -160,9 +160,12 @@ export async function parsePdfFile(file: File): Promise<ParsedDocument> {
         bottom: l.bottom,
       }));
 
-      // Bottom-of-page small-font footnote detection
-      const fnMatch = text.match(/^(\d{1,3})\)\s+(.+)$/) || text.match(/^(\d{1,3})\.\s+(.+)$/);
-      if (fnMatch && firstRect.top > 0.72 && currentLines[0].fontSize < medianFont * 0.92) {
+      // Bottom-of-page small-font footnote detection (numeric + asterisk/symbol)
+      const fnMatch =
+        text.match(/^(\*\*\*|\*\*|\*|†|‡)\s*(.+)$/) ||
+        text.match(/^(\d{1,3})\)\s+(.+)$/) ||
+        text.match(/^(\d{1,3})\.\s+(.+)$/);
+      if (fnMatch && firstRect.top > 0.65 && currentLines[0].fontSize < medianFont * 0.94) {
         footnotes[fnMatch[1]] = {
           number: fnMatch[1],
           text: fnMatch[2].trim(),
@@ -220,6 +223,34 @@ export async function parsePdfFile(file: File): Promise<ParsedDocument> {
       currentLines.push(line);
     }
     flushParagraph();
+  }
+
+  // Attach unreferenced asterisk/symbol footnotes (*, **, ***, †, ‡) from page 1
+  // directly to the paper title or author name paragraph so they are read right after title/author.
+  const symbolOrder = ['*', '**', '***', '†', '‡'];
+  const alreadyReferenced = new Set<string>();
+  for (const para of paragraphs) {
+    for (const ref of para.footnoteRefs ?? []) alreadyReferenced.add(ref.number);
+  }
+  const page0Paras = paragraphs.filter((para) => (para.pageIndex ?? 0) === 0);
+  if (page0Paras.length > 0) {
+    for (const sym of symbolOrder) {
+      if (!footnotes[sym] || alreadyReferenced.has(sym)) continue;
+      // 1) Try to find an explicit marker in a page-1 paragraph
+      const explicit = page0Paras.find((para) => para.text.includes(sym));
+      if (explicit) {
+        explicit.footnoteRefs = explicit.footnoteRefs ?? [];
+        explicit.footnoteRefs.push({ number: sym, charOffset: explicit.text.indexOf(sym) });
+        alreadyReferenced.add(sym);
+        continue;
+      }
+      // 2) Fallback: '*' attaches to title (first para), '**' / others attach to author (second para if available)
+      const targetPara =
+        sym === '*' ? page0Paras[0] : (page0Paras[1] ?? page0Paras[0]);
+      targetPara.footnoteRefs = targetPara.footnoteRefs ?? [];
+      targetPara.footnoteRefs.push({ number: sym, charOffset: targetPara.text.length });
+      alreadyReferenced.add(sym);
+    }
   }
 
   const title = file.name.replace(/\.pdf$/i, '') || 'PDF 문서';

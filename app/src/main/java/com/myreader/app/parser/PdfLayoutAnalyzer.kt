@@ -169,6 +169,32 @@ object PdfLayoutAnalyzer {
             }
         }
 
+        // 1페이지 하단의 별표/기호 각주(*, **, ***, †, ‡)가 본문 참조와 매칭되지 않은 경우
+        // 논문 제목(첫 문단) 또는 저자 이름(둘째 문단) 직후에 읽도록 자동 연결합니다.
+        val symbolOrder = listOf("*", "**", "***", "†", "‡")
+        val referencedNumbers = paragraphs.flatMap { it.footnoteRefs }.map { it.number }.toMutableSet()
+        val page0Indices = paragraphs.indices.filter { (paragraphs[it].pageIndex ?: 0) == 0 }
+        if (page0Indices.isNotEmpty()) {
+            for (sym in symbolOrder) {
+                if (!footnotes.containsKey(sym) || referencedNumbers.contains(sym)) continue
+                val explicitIdx = page0Indices.firstOrNull { paragraphs[it].text.contains(sym) }
+                if (explicitIdx != null) {
+                    val p = paragraphs[explicitIdx]
+                    paragraphs[explicitIdx] = p.copy(
+                        footnoteRefs = p.footnoteRefs + FootnoteRef(sym, p.text.indexOf(sym))
+                    )
+                    referencedNumbers.add(sym)
+                    continue
+                }
+                val targetIdx = if (sym == "*") page0Indices.first() else page0Indices.getOrElse(1) { page0Indices.first() }
+                val p = paragraphs[targetIdx]
+                paragraphs[targetIdx] = p.copy(
+                    footnoteRefs = p.footnoteRefs + FootnoteRef(sym, p.text.length)
+                )
+                referencedNumbers.add(sym)
+            }
+        }
+
         return ParsedDocument(
             id = documentId,
             title = title,

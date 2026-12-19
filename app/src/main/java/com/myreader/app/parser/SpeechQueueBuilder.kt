@@ -143,11 +143,18 @@ object SpeechQueueBuilder {
                         val fnProcessed = SmartTextProcessor.processForSpeech(fnItem.text, filterConfig, fnLang)
                         if (fnProcessed.isBlank()) continue
 
+                        val isSymbolFn = fnNum == "*" || fnNum == "**" || fnNum == "***" || fnNum == "†" || fnNum == "‡"
+                        val fnLabelKo = when (fnNum) {
+                            "*" -> "별표 각주"
+                            "**" -> "별표 두 개 각주"
+                            else -> if (isSymbolFn) "각주" else "각주 ${fnNum}번"
+                        }
+                        val fnLabelEn = if (isSymbolFn) "Footnote" else "Footnote $fnNum"
                         val fnSpoken = if (announceFootnoteCue) {
                             if (fnLang == SpeechLanguage.KOREAN) {
-                                "각주 ${fnNum}번. $fnProcessed 각주 끝."
+                                "$fnLabelKo. $fnProcessed 각주 끝."
                             } else {
-                                "Footnote $fnNum. $fnProcessed End of footnote."
+                                "$fnLabelEn. $fnProcessed End of footnote."
                             }
                         } else {
                             fnProcessed

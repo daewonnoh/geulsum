@@ -185,10 +185,20 @@ export function buildSpeechQueue(
           const fnProcessed = processForSpeech(fnItem.text, filterConfig, fnLang);
           if (!fnProcessed) continue;
 
+          const isSymbolFn = /^(\*+|†|‡)$/.test(fnNum);
+          const fnLabelKo =
+            fnNum === '*'
+              ? '별표 각주'
+              : fnNum === '**'
+                ? '별표 두 개 각주'
+                : isSymbolFn
+                  ? `각주`
+                  : `각주 ${fnNum}번`;
+          const fnLabelEn = isSymbolFn ? 'Footnote' : `Footnote ${fnNum}`;
           const fnSpoken = announceFootnoteCue
             ? fnLang === 'ko-KR'
-              ? `각주 ${fnNum}번. ${fnProcessed} 각주 끝.`
-              : `Footnote ${fnNum}. ${fnProcessed} End of footnote.`
+              ? `${fnLabelKo}. ${fnProcessed} 각주 끝.`
+              : `${fnLabelEn}. ${fnProcessed} End of footnote.`
             : fnProcessed;
 
           segments.push({
