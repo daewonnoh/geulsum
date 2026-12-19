@@ -2,6 +2,12 @@
 
 글숨(Geulsum)의 주요 버전별 변경 사항입니다.
 
+## [v0.9.20] - 2026-12-19
+- **긴급 수정 (읽기 중 강제 종료 해결)**: `ReaderMediaService`의 `onStartCommand()`에서 `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)`를 즉시 호출하고 전용 알림 채널(`geulsum_playback`) 및 재생 컨트롤 알림을 생성하여 `ForegroundServiceDidNotStartInTimeException` 원천 해결
+- **Media3 알림 일원화 및 스레드 안전성**: `onUpdateNotification()` 오버라이드, `START_NOT_STICKY` 반환, `stateListener` 메인 스레드 디스패치 보장
+- **외부 오디오 감지 자가 오탐 방지**: `AudioPlaybackCallback` / `AudioRecordingCallback`을 기준선(baseline) 대비 신규 외부 스트림 증가 감지 방식으로 개선
+- **MediaPlayer 배속 적용 순서 및 싱글톤 초기화 개선**: `prepared.start()` 이후 `playbackParams` 안전 적용, `GeulsumTtsManager.initializeIfNeeded()` 도입
+
 ## [v0.9.19] - 2026-12-19
 - **통화·타 앱·웹 브라우저 오디오 자동 일시 정지**: `AudioFocusRequest`, `AudioPlaybackCallback`, `AudioRecordingCallback`, 통화 모드 감지(`OnModeChangedListener`), 이어폰 분리 감지를 연동해 외부 오디오/통화 시 낭독 자동 일시 정지
 - **장시간 백그라운드 낭독 안정화**: `GeulsumTtsManager`를 `GeulsumApp` 싱글톤으로 승격, `WAKE_LOCK` + 포그라운드 서비스 연동, 단일 `MediaPlayer` 재사용·`prepareAsync()`·자동 재시도/건너뛰기, Edge WebSocket 타임아웃(18초) 및 In-flight 프리페치 재사용 적용

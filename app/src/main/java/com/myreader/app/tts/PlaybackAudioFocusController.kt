@@ -40,6 +40,12 @@ class PlaybackAudioFocusController(
     @Volatile
     private var ignoreExternalCallbacksUntilMs: Long = 0L
 
+    @Volatile
+    private var baselinePlaybackCount: Int = 0
+
+    @Volatile
+    private var baselineRecordingCount: Int = 0
+
     private val focusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS,
@@ -76,20 +82,28 @@ class PlaybackAudioFocusController(
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
             if (!isAppPlaybackActive()) return
-            if (System.currentTimeMillis() < ignoreExternalCallbacksUntilMs) return
 
             val activeCount = configs.count { cfg ->
                 val usage = cfg.audioAttributes.usage
                 usage in MONITORED_USAGES
             }
 
-            // 우리 앱이 MediaPlayer로 재생 중이면 최소 1개는 우리 스트림.
-            // 외부 스트림이 추가(>= 2)되거나, 준비 중일 때 외부 스트림이 감지(>= 1)되면 일시정지.
-            val threshold = if (isMediaPlayerCurrentlyPlaying()) 2 else 1
+            // 유예 구간 동안은 우리 앱 자신의 TTS/MediaPlayer 및 기존 스트림 개수를 기준선으로 학습
+            if (System.currentTimeMillis() < ignoreExternalCallbacksUntilMs) {
+                baselinePlaybackCount = activeCount
+                return
+            }
+
+            // 기준선보다 새로운 외부 오디오 스트림이 추가된 경우에만 일시정지 (자가 오탐 방지)
+            val threshold = if (isMediaPlayerCurrentlyPlaying()) {
+                baselinePlaybackCount.coerceAtLeast(1) + 1
+            } else {
+                baselinePlaybackCount.coerceAtLeast(1) + 1
+            }
             if (activeCount >= threshold) {
-                // 시스템 TTS 엔진(타 프로세스)이 재생 중일 때는 별도 오디오 스트림 1개를 생성하므로
-                // 2 이상일 때만 외부 충돌로 간주한다.
                 onExternalAudioInterrupt("다른 앱 또는 웹 브라우저의 오디오 재생이 감지되어 낭독을 일시 정지했습니다.")
+            } else if (activeCount < baselinePlaybackCount) {
+                baselinePlaybackCount = activeCount
             }
         }
     }
@@ -97,9 +111,14 @@ class PlaybackAudioFocusController(
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
             if (!isAppPlaybackActive()) return
-            if (System.currentTimeMillis() < ignoreExternalCallbacksUntilMs) return
-            if (configs.isNotEmpty()) {
+            if (System.currentTimeMillis() < ignoreExternalCallbacksUntilMs) {
+                baselineRecordingCount = configs.size
+                return
+            }
+            if (configs.size > baselineRecordingCount) {
                 onExternalAudioInterrupt("음성 녹음 또는 통화가 감지되어 낭독을 일시 정지했습니다.")
+            } else if (configs.size < baselineRecordingCount) {
+                baselineRecordingCount = configs.size
             }
         }
     }
@@ -138,8 +157,14 @@ class PlaybackAudioFocusController(
             return false
         }
 
-        // 우리 앱 재생 시작 직후 시스템 콜백 반영 지연을 감안해 잠시 유예
-        ignoreExternalCallbacksUntilMs = System.currentTimeMillis() + 650L
+        // 우리 앱 재생 시작 직후 시스템 콜백 반영 지연을 감안해 잠시 유예하며 기준선 갱신
+        baselinePlaybackCount = runCatching {
+            audioManager.activePlaybackConfigurations.count { it.audioAttributes.usage in MONITORED_USAGES }
+        }.getOrDefault(0)
+        baselineRecordingCount = runCatching {
+            audioManager.activeRecordingConfigurations.size
+        }.getOrDefault(0)
+        ignoreExternalCallbacksUntilMs = System.currentTimeMillis() + 900L
         registerMonitoring()
         return true
     }

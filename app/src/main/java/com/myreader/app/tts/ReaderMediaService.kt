@@ -1,10 +1,19 @@
 package com.myreader.app.tts
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -15,6 +24,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.myreader.app.MainActivity
 
 /**
  * TTS 재생 상태와 MediaSessionService 간의 경량 브릿지.
@@ -43,6 +53,9 @@ object ReaderMediaBridge {
     var isPlaying: Boolean = false
 
     @Volatile
+    var isServiceRunning: Boolean = false
+
+    @Volatile
     private var stateListener: (() -> Unit)? = null
 
     fun setStateListener(listener: (() -> Unit)?) {
@@ -57,25 +70,25 @@ object ReaderMediaBridge {
     }
 
     fun startServiceIfNeeded(context: Context) {
+        if (!isPlaying || isServiceRunning) return
         val intent = Intent(context, ReaderMediaService::class.java)
         runCatching {
-            if (isPlaying) {
-                ContextCompat.startForegroundService(context, intent)
-            } else {
-                context.startService(intent)
-            }
+            ContextCompat.startForegroundService(context, intent)
         }
     }
 }
 
 @OptIn(UnstableApi::class)
 class ReaderMediaService : MediaSessionService() {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var mediaSession: MediaSession? = null
     private var player: TtsMediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var isForegroundActive: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
+        createNotificationChannel()
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Geulsum::TtsWakeLock").apply {
             setReferenceCounted(false)
@@ -83,10 +96,144 @@ class ReaderMediaService : MediaSessionService() {
         val ttsPlayer = TtsMediaPlayer(Looper.getMainLooper())
         player = ttsPlayer
         mediaSession = MediaSession.Builder(this, ttsPlayer).build()
+        ReaderMediaBridge.isServiceRunning = true
         ReaderMediaBridge.setStateListener {
-            syncWakeLock(ReaderMediaBridge.isPlaying)
-            ttsPlayer.notifyBridgeChanged()
+            mainHandler.post {
+                syncWakeLock(ReaderMediaBridge.isPlaying)
+                ttsPlayer.notifyBridgeChanged()
+                updateNotificationSafe()
+            }
         }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Android 8~15의 startForegroundService() 5초 계약을 100% 보장하기 위해 즉시 호출
+        ensureForegroundStarted()
+
+        when (intent?.action) {
+            ACTION_TOGGLE_PLAY_PAUSE -> {
+                if (ReaderMediaBridge.isPlaying) {
+                    ReaderMediaBridge.onPause?.invoke()
+                } else {
+                    ReaderMediaBridge.onPlay?.invoke()
+                }
+            }
+            ACTION_NEXT -> ReaderMediaBridge.onNext?.invoke()
+            ACTION_STOP -> {
+                ReaderMediaBridge.onPause?.invoke()
+                stopSelfSafe()
+                return START_NOT_STICKY
+            }
+        }
+
+        if (!ReaderMediaBridge.isPlaying) {
+            stopSelfSafe()
+        } else {
+            syncWakeLock(true)
+            updateNotificationSafe()
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        if (startInForegroundRequired || ReaderMediaBridge.isPlaying) {
+            ensureForegroundStarted()
+        } else {
+            updateNotificationSafe()
+        }
+    }
+
+    private fun ensureForegroundStarted() {
+        val notification = buildNotification()
+        runCatching {
+            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+            isForegroundActive = true
+        }.onFailure {
+            isForegroundActive = false
+        }
+    }
+
+    private fun updateNotificationSafe() {
+        if (!isForegroundActive) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        runCatching { nm.notify(NOTIFICATION_ID, buildNotification()) }
+    }
+
+    private fun stopSelfSafe() {
+        syncWakeLock(false)
+        runCatching {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+        isForegroundActive = false
+        stopSelf()
+    }
+
+    private fun createNotificationChannel() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "글숨 낭독 재생",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "백그라운드에서 논문을 낭독할 때 표시되는 재생 컨트롤입니다."
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(channel)
+    }
+
+    private fun buildNotification(): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val toggleIntent = Intent(this, ReaderMediaService::class.java).setAction(ACTION_TOGGLE_PLAY_PAUSE)
+        val togglePendingIntent = PendingIntent.getService(
+            this,
+            1,
+            toggleIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val nextIntent = Intent(this, ReaderMediaService::class.java).setAction(ACTION_NEXT)
+        val nextPendingIntent = PendingIntent.getService(
+            this,
+            2,
+            nextIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val toggleLabel = if (ReaderMediaBridge.isPlaying) "일시정지" else "재생"
+        val toggleIcon = if (ReaderMediaBridge.isPlaying) {
+            android.R.drawable.ic_media_pause
+        } else {
+            android.R.drawable.ic_media_play
+        }
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(ReaderMediaBridge.currentTitle.ifBlank { "글숨" })
+            .setContentText(ReaderMediaBridge.currentSubtitle.ifBlank { "논문 낭독 중" })
+            .setContentIntent(contentPendingIntent)
+            .setOngoing(ReaderMediaBridge.isPlaying)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .addAction(toggleIcon, toggleLabel, togglePendingIntent)
+            .addAction(android.R.drawable.ic_media_next, "다음", nextPendingIntent)
+            .build()
     }
 
     private fun syncWakeLock(playing: Boolean) {
@@ -106,11 +253,17 @@ class ReaderMediaService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        ReaderMediaBridge.isServiceRunning = false
         ReaderMediaBridge.setStateListener(null)
+        mainHandler.removeCallbacksAndMessages(null)
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         }
         wakeLock = null
+        runCatching {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        }
+        isForegroundActive = false
         mediaSession?.run {
             player.release()
             release()
@@ -184,5 +337,13 @@ class ReaderMediaService : MediaSessionService() {
             ReaderMediaBridge.onPause?.invoke()
             return Futures.immediateVoidFuture()
         }
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "geulsum_playback"
+        private const val NOTIFICATION_ID = 2001
+        private const val ACTION_TOGGLE_PLAY_PAUSE = "com.myreader.app.action.TOGGLE_PLAY_PAUSE"
+        private const val ACTION_NEXT = "com.myreader.app.action.NEXT"
+        private const val ACTION_STOP = "com.myreader.app.action.STOP"
     }
 }

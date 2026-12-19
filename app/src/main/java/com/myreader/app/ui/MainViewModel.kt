@@ -189,7 +189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 documentRepository.saveProgress(docId, segIdx, total)
             }
         }
-        ttsManager.initialize(ttsSettings.value, filterConfig.value.stopAtReferences)
+        ttsManager.initializeIfNeeded(ttsSettings.value, filterConfig.value.stopAtReferences)
 
         ReaderMediaBridge.onPlay = { ttsManager.togglePlayPause() }
         ReaderMediaBridge.onPause = { ttsManager.pause() }

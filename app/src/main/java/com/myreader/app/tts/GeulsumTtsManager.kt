@@ -104,10 +104,21 @@ class GeulsumTtsManager(
     @Volatile
     private var utteranceNonce: Long = 0L
 
+    private var initialized: Boolean = false
+
     fun initialize(settings: TtsSettings, stopAtRefs: Boolean) {
         currentSettings = settings
         stopAtReferences = stopAtRefs
+        initialized = true
         initTtsEngine(settings.enginePackage)
+    }
+
+    fun initializeIfNeeded(settings: TtsSettings, stopAtRefs: Boolean) {
+        if (initialized) {
+            updateSettings(settings, stopAtRefs)
+            return
+        }
+        initialize(settings, stopAtRefs)
     }
 
     fun updateSettings(settings: TtsSettings, stopAtRefs: Boolean) {
@@ -903,13 +914,16 @@ class GeulsumTtsManager(
             }
             mp.setOnPreparedListener { prepared ->
                 if (nonce != utteranceNonce) return@setOnPreparedListener
-                if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.02f) {
-                    runCatching {
-                        prepared.playbackParams = PlaybackParams().setSpeed(playbackSpeed.coerceIn(0.5f, 3.0f))
-                    }
-                }
                 audioFocusController.notifySelfPlaybackTransition()
-                runCatching { prepared.start() }.onFailure { err ->
+                runCatching { prepared.start() }.onSuccess {
+                    if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.02f) {
+                        runCatching {
+                            val params = prepared.playbackParams
+                            params.speed = playbackSpeed.coerceIn(0.5f, 3.0f)
+                            prepared.playbackParams = params
+                        }
+                    }
+                }.onFailure { err ->
                     onError(err.message ?: "오디오를 시작할 수 없습니다.")
                 }
             }

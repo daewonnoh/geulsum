@@ -33,8 +33,8 @@ android {
         applicationId = "io.github.daewonnoh.geulsum"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.9.19"
+        versionCode = 21
+        versionName = "0.9.20"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
