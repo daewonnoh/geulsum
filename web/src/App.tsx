@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useReaderStore } from './store/useReaderStore';
+import { webSpeechClient } from './tts/webSpeechClient';
 import {
   FOOTNOTE_MODE_LABELS,
   type FootnoteMode,
@@ -92,6 +93,10 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeMode);
   }, [themeMode]);
+
+  useEffect(() => {
+    webSpeechClient.warmup();
+  }, []);
 
   useEffect(() => {
     activeSegRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -543,13 +548,18 @@ export default function App() {
         style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div
-            className="hidden items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold md:inline-flex"
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="hidden items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-80 md:inline-flex"
             style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}
+            title="클릭하여 성우 변경"
           >
             <FileText className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-            <span>Web Speech TTS</span>
-          </div>
+            <span className="max-w-[160px] truncate">
+              {webSpeechClient.getResolvedVoiceName(currentSegment?.language ?? 'ko-KR', ttsSettings) ?? 'Web Speech TTS'}
+            </span>
+          </button>
           <span className="truncate text-xs font-semibold" style={{ color: 'var(--muted)' }}>
             {segments.length > 0 ? `${currentIndex + 1} / ${segments.length} 문장` : '0 문장'}
             {currentSegment?.language === 'en-US' ? ' · EN' : ' · KO'}
