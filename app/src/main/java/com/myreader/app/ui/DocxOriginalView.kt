@@ -76,7 +76,7 @@ fun DocxOriginalView(
             "'${colorToCssRgba(palette.ink, 1f)}', " +
             "'${colorToCssRgba(palette.mutedInk, 1f)}', " +
             "'${colorToCssRgba(palette.accent, 1f)}', " +
-            "'${colorToCssRgba(palette.activeHighlight, 0.55f)}', " +
+            "'${colorToCssRgba(palette.activeHighlight, 0.62f)}', " +
             "'${colorToCssRgba(palette.divider, 1f)}', " +
             "$fontSizeSp);"
         wv.evaluateJavascript(js, null)

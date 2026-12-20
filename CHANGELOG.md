@@ -5,6 +5,9 @@
 ## [v0.9.32] - 2026-12-20
 - **고해상도 리마스터 앱 아이콘 적용**: `512×512` 리마스터 원본 기반으로 안드로이드 `mipmap`(mdpi~xxxhdpi), 공식 페이지(`docs/assets/icon.png`), 글숨 웹(`web/public/icon.png`) 아이콘 일괄 갱신 (글숨 Web `v0.0.5`)
 
+## [v0.9.37] - 2026-12-21
+- **낭독 문장 하이라이트 시인성 개선**: 다크 모드 `activeHighlight` 색상을 어두운 남색(`#1E2854`)에서 선명한 인디고(`#3B4CCA`)로 조정하고, 원본 뷰(`DocxOriginalView`) 하이라이트 불투명도를 `0.55` → `0.62`로 상향해 현재 읽는 문장이 한눈에 드러나도록 개선
+
 ## [v0.9.36] - 2026-12-21
 - **Markdown(`.md`, `.markdown`) 및 텍스트(`.txt`) 지원 추가**: 외부 라이브러리 없이(+0KB) 순수 Kotlin `MarkdownTxtParser`를 추가해 UTF-8/CP949 자동 감지, YAML Frontmatter 제외 및 제목 추출, `#` 목차, `[^1]` 각주 3모드 연동, 인라인 마크다운 기호 정제, 리치 HTML 원본 뷰(`DocxOriginalView`) 지원
 
