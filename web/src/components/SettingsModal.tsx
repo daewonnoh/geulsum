@@ -477,6 +477,9 @@ export const SettingsModal: React.FC = () => {
             </ul>
           )}
         </section>
+        <div className="mt-6 border-t pt-3 text-center text-[11px]" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
+          글숨 Web v{__APP_VERSION__}
+        </div>
       </div>
     </div>
   );

@@ -168,15 +168,27 @@ fun ReaderScreen(
     var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    // 현재 낭독 문단으로 자동 스크롤 (텍스트 모드)
+    // 현재 낭독 문장으로 페이지 넘김 자동 스크롤 (텍스트 모드)
     val currentSegment = segments.getOrNull(playbackState.currentSegmentIndex)
     LaunchedEffect(playbackState.currentSegmentIndex, viewMode) {
-        if (viewMode == ReaderViewMode.REFLOW && currentSegment != null) {
+        if (viewMode == ReaderViewMode.REFLOW && currentSegment != null && !listState.isScrollInProgress) {
             // index 0은 reader_hint이므로 +1
             val targetItemIndex = (currentSegment.paragraphIndex + 1).coerceAtLeast(0)
-            val visibleIndices = listState.layoutInfo.visibleItemsInfo.map { it.index }
-            if (targetItemIndex !in visibleIndices || targetItemIndex == visibleIndices.lastOrNull()) {
-                listState.animateScrollToItem((targetItemIndex - 1).coerceAtLeast(0))
+            val layoutInfo = listState.layoutInfo
+            val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(1)
+            val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetItemIndex }
+            if (itemInfo == null) {
+                listState.animateScrollToItem(targetItemIndex, 0)
+            } else {
+                val paraLen = document.paragraphs.getOrNull(currentSegment.paragraphIndex)?.text?.length?.coerceAtLeast(1) ?: 1
+                val relPos = (currentSegment.startOffset.toFloat() / paraLen.toFloat()).coerceIn(0f, 1f)
+                val estY = itemInfo.offset + (itemInfo.size * relPos).toInt()
+                val topBound = layoutInfo.viewportStartOffset + (viewportHeight * 0.08f).toInt()
+                val bottomBound = layoutInfo.viewportStartOffset + (viewportHeight * 0.80f).toInt()
+                if (estY > bottomBound || estY < topBound) {
+                    val desiredOffset = ((itemInfo.size * relPos).toInt() - (viewportHeight * 0.14f).toInt()).coerceAtLeast(0)
+                    listState.animateScrollToItem(targetItemIndex, desiredOffset)
+                }
             }
         }
     }

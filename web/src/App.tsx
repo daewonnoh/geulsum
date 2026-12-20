@@ -102,6 +102,7 @@ export default function App() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeSegRef = useRef<HTMLSpanElement | null>(null);
+  const reflowScrollRef = useRef<HTMLElement | null>(null);
   const [isDragging, setIsDragging] = React.useState(false);
   const [noteInput, setNoteInput] = React.useState('');
 
@@ -121,7 +122,17 @@ export default function App() {
   }, [hydrateFromDb]);
 
   useEffect(() => {
-    activeSegRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const el = activeSegRef.current;
+    const container = reflowScrollRef.current;
+    if (!el || !container) return;
+    const elRect = el.getBoundingClientRect();
+    const boxRect = container.getBoundingClientRect();
+    const topBound = boxRect.top + boxRect.height * 0.08;
+    const bottomBound = boxRect.top + boxRect.height * 0.85;
+    if (elRect.bottom > bottomBound || elRect.top < topBound) {
+      const targetTop = container.scrollTop + (elRect.top - boxRect.top) - boxRect.height * 0.14;
+      container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    }
   }, [currentIndex]);
 
   // Keyboard shortcuts: Space (play/pause), ArrowLeft/Right (sentence), ArrowUp/Down (paragraph)
@@ -231,6 +242,12 @@ export default function App() {
           >
             <img src="./icon.png" alt="글숨" className="h-7 w-7 rounded-lg border" style={{ borderColor: 'var(--border)' }} />
             <span className="shrink-0 text-sm font-extrabold tracking-tight" style={{ color: 'var(--ink)' }}>글숨 Web</span>
+            <span
+              className="hidden rounded-full border px-1.5 py-0.5 text-[10px] font-bold sm:inline-block"
+              style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--muted)' }}
+            >
+              v{__APP_VERSION__}
+            </span>
           </a>
           <span className="hidden truncate border-l pl-2.5 text-sm font-medium md:inline" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
             {activeDoc.title}
@@ -509,6 +526,7 @@ export default function App() {
         <main className="flex min-w-0 flex-1 overflow-hidden">
           {(viewMode === 'REFLOW' || viewMode === 'SPLIT') && (
             <section
+              ref={reflowScrollRef}
               className={`geulsum-scroll overflow-y-auto px-6 py-8 md:px-10 ${
                 viewMode === 'SPLIT' ? 'w-1/2 border-r' : 'w-full'
               }`}

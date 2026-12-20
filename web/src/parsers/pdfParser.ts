@@ -160,6 +160,12 @@ export async function parsePdfFile(file: File): Promise<ParsedDocument> {
         bottom: l.bottom,
       }));
 
+      // Filter standalone page numbers (e.g. "5", "- 5 -", "page 5")
+      if (/^\s*[-–—]?\s*(?:page\s*)?\d{1,4}\s*[-–—]?\s*$/i.test(text) && (firstRect.top < 0.08 || firstRect.bottom > 0.90)) {
+        currentLines = [];
+        return;
+      }
+
       // Bottom-of-page small-font footnote detection (numeric + asterisk/symbol)
       const symbolFnMatch = text.match(/^(\*\*\*|\*\*|\*|†|‡)\s*(.+)$/);
       const numFnMatch = text.match(/^(\d{1,3})\)\s+(.+)$/) || text.match(/^(\d{1,3})\.\s+(.+)$/);
@@ -181,8 +187,36 @@ export async function parsePdfFile(file: File): Promise<ParsedDocument> {
       if (isReferenceHeading(text)) {
         inReferenceSection = true;
       }
-      const headingLevel = detectHeadingLevel(text);
+      const lineFont = currentLines[0].fontSize;
+      const isLargeShortHeading =
+        !inReferenceSection &&
+        lineFont >= medianFont * 1.16 &&
+        text.length >= 2 &&
+        text.length <= 60 &&
+        !/[.?!。？！]$/.test(text);
+      const regexHeadingLevel = inReferenceSection
+        ? (isReferenceHeading(text) ? 1 : 0)
+        : detectHeadingLevel(text);
+      const headingLevel = regexHeadingLevel || (isLargeShortHeading ? 1 : 0);
       const isHeading = headingLevel > 0;
+
+      // Cross-page paragraph continuation: if previous paragraph ended without terminal punctuation
+      // and this block is NOT a heading, merge them seamlessly (fixes "지적한" + "다. 그러나..." split).
+      const prevPara = paragraphs[paragraphs.length - 1];
+      if (
+        prevPara &&
+        !prevPara.isHeading &&
+        !isHeading &&
+        (prevPara.pageIndex ?? -1) < p - 1 &&
+        !/[.?!。？！]$/.test(prevPara.text.trim()) &&
+        !/^([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ\d]+[.)]|[-•·])/.test(text)
+      ) {
+        const joiner = /^[가-힣]/.test(text) && /[가-힣]$/.test(prevPara.text) ? '' : ' ';
+        prevPara.text = `${prevPara.text}${joiner}${text}`;
+        prevPara.rects = [...(prevPara.rects ?? []), ...rects];
+        currentLines = [];
+        return;
+      }
 
       const block: ParagraphBlock = {
         index: paraIndex++,

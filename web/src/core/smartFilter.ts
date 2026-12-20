@@ -27,7 +27,10 @@ export function isReferenceHeading(text: string): boolean {
 export function detectHeadingLevel(text: string): number {
   const trimmed = text.trim();
   if (trimmed.length < 2 || trimmed.length > 75) return 0;
-  if (trimmed.endsWith('다.') || trimmed.endsWith('요.')) return 0;
+  // Exclude sentences/citations ending with terminal punctuation
+  if (/[.?!。？！]$/.test(trimmed)) return 0;
+  // Exclude split Korean verb-ending continuation lines like "다. 그러나..."
+  if (/^다\.\s+/.test(trimmed)) return 0;
   if (level2Patterns.some((re) => re.test(trimmed))) return 2;
   if (level1Patterns.some((re) => re.test(trimmed))) return 1;
   return 0;

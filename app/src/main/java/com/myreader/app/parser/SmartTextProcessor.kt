@@ -32,7 +32,8 @@ object HeadingDetector {
     fun detectHeadingLevel(text: String): Int {
         val trimmed = text.trim()
         if (trimmed.length < 2 || trimmed.length > 75) return 0
-        if (trimmed.endsWith("다.") || trimmed.endsWith("요.")) return 0
+        if (Regex("[.?!。？！]$").containsMatchIn(trimmed)) return 0
+        if (Regex("^다\\.\\s+").containsMatchIn(trimmed)) return 0
         if (level2Patterns.any { it.matches(trimmed) }) return 2
         if (level1Patterns.any { it.matches(trimmed) }) return 1
         return 0
