@@ -2,7 +2,7 @@
 
 글숨(Geulsum)의 주요 버전별 변경 사항입니다.
 
-## [v0.9.21] - 2026-12-20
+## [v0.9.22] - 2026-12-20
 - **알림음·통화 종료 후 자동 이어듣기**: 문자·카카오톡 알림음(`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK`)이나 전화 수신·통화(`AUDIOFOCUS_LOSS_TRANSIENT` / `OnModeChangedListener`) 시 포커스를 유지한 채 잠시 일시 정지했다가, 종료되면 끊긴 위치에서 바로 자동 재개(`MediaPlayer.pause()` → `start()`, 통화는 `1.5초` 여유 후 재개)
 - **영구 오디오 전환 구분**: 유튜브·음악·웹 브라우저 미디어 등 타 앱 콘텐츠 재생(`AUDIOFOCUS_LOSS`) 시에는 기존대로 일시 정지 유지
 
