@@ -288,7 +288,8 @@ fun ReaderScreen(
                         }
                         if (document.format == DocumentFormat.PDF ||
                             document.format == DocumentFormat.DOCX ||
-                            document.format == DocumentFormat.HWPX
+                            document.format == DocumentFormat.HWPX ||
+                            document.format == DocumentFormat.EPUB
                         ) {
                             Surface(
                                 onClick = onToggleViewMode,
@@ -560,7 +561,9 @@ fun ReaderScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else if (viewMode == ReaderViewMode.ORIGINAL &&
-                        (document.format == DocumentFormat.DOCX || document.format == DocumentFormat.HWPX)
+                        (document.format == DocumentFormat.DOCX ||
+                            document.format == DocumentFormat.HWPX ||
+                            document.format == DocumentFormat.EPUB)
                     ) {
                         DocxOriginalView(
                             document = document,

@@ -10,6 +10,7 @@ import com.myreader.app.model.ParagraphBlock
 import com.myreader.app.model.ParsedDocument
 import com.myreader.app.model.TocEntry
 import com.myreader.app.parser.DocxParser
+import com.myreader.app.parser.EpubParser
 import com.myreader.app.parser.HwpxParser
 import com.myreader.app.parser.PdfOcrParser
 import com.myreader.app.parser.PdfParser
@@ -62,13 +63,14 @@ class DocumentRepository(
             val mimeType = context.contentResolver.getType(uri)?.lowercase().orEmpty()
             val lowerName = displayName.lowercase()
             val format = when {
+                lowerName.endsWith(".epub") || mimeType.contains("epub") -> DocumentFormat.EPUB
                 lowerName.endsWith(".hwpx") || mimeType.contains("hwpx") || mimeType.contains("hwp+zip") -> DocumentFormat.HWPX
                 lowerName.endsWith(".hwp") -> throw IllegalArgumentException(
                     "구형 HWP 파일은 한글(HWP)에서 '다른 이름으로 저장 → HWPX(한글 표준 문서)'로 저장한 뒤 불러오시면 100% 정확하게 읽을 수 있습니다."
                 )
                 lowerName.endsWith(".docx") || mimeType.contains("wordprocessingml") -> DocumentFormat.DOCX
                 lowerName.endsWith(".pdf") || mimeType.contains("pdf") -> DocumentFormat.PDF
-                else -> throw IllegalArgumentException("PDF, DOCX 또는 HWPX 파일만 지원합니다: $displayName")
+                else -> throw IllegalArgumentException("PDF, DOCX, HWPX 또는 EPUB 파일만 지원합니다: $displayName")
             }
 
             val docId = UUID.randomUUID().toString()
@@ -77,6 +79,7 @@ class DocumentRepository(
                 DocumentFormat.PDF -> "pdf"
                 DocumentFormat.DOCX -> "docx"
                 DocumentFormat.HWPX -> "hwpx"
+                DocumentFormat.EPUB -> "epub"
                 DocumentFormat.SAMPLE -> "txt"
             }
             val destFile = File(docsDir, "$docId.$ext")
@@ -239,6 +242,9 @@ class DocumentRepository(
             }
             DocumentFormat.HWPX -> file.inputStream().use {
                 HwpxParser.parse(it, docId, title, file.absolutePath)
+            }
+            DocumentFormat.EPUB -> file.inputStream().use {
+                EpubParser.parse(it, docId, title, file.absolutePath)
             }
             DocumentFormat.PDF -> PdfParser.parse(file, docId, title, cropMargins)
             DocumentFormat.SAMPLE -> SamplePaperProvider.createSamplePaper()

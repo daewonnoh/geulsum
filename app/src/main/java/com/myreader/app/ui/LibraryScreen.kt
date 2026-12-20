@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Card
@@ -172,7 +173,7 @@ fun LibraryScreen(
                 containerColor = palette.accent,
                 contentColor = palette.onAccent,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("PDF · DOCX · HWPX 불러오기", fontWeight = FontWeight.SemiBold) }
+                text = { Text("PDF · DOCX · HWPX · EPUB 불러오기", fontWeight = FontWeight.SemiBold) }
             )
         }
     ) { innerPadding ->
@@ -229,7 +230,7 @@ fun LibraryScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "팁 · 직접 작성한 원고(DOCX · HWPX)를 올리시면 PDF보다 원문·각주·표가 100% 정확하게 인식됩니다.",
+                                text = "팁 · EPUB 전자책이나 DOCX · HWPX 원고를 올리시면 PDF보다 원문·각주가 더욱 정확하게 인식됩니다.",
                                 fontSize = 12.sp,
                                 color = palette.ink,
                                 lineHeight = 17.sp,
@@ -312,6 +313,7 @@ private fun DocumentCard(
                         imageVector = when (format) {
                             DocumentFormat.PDF -> Icons.Default.PictureAsPdf
                             DocumentFormat.DOCX, DocumentFormat.HWPX -> Icons.Default.Description
+                            DocumentFormat.EPUB -> Icons.Default.MenuBook
                             DocumentFormat.SAMPLE -> Icons.Default.Headphones
                         },
                         contentDescription = null,
@@ -332,6 +334,7 @@ private fun DocumentCard(
                                     DocumentFormat.PDF -> "PDF · ${doc.pageCount}p"
                                     DocumentFormat.DOCX -> "DOCX"
                                     DocumentFormat.HWPX -> "HWPX"
+                                    DocumentFormat.EPUB -> "EPUB · ${doc.pageCount}장"
                                     DocumentFormat.SAMPLE -> "체험 샘플"
                                 },
                                 color = palette.accent,

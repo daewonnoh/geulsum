@@ -2,6 +2,11 @@
 
 글숨(Geulsum)의 주요 버전별 변경 사항입니다.
 
+## [v0.9.25] - 2026-12-20
+- **EPUB 전자책 지원 추가**: `jsoup`(+약 450KB) 기반 `EpubParser`를 추가해 DRM 없는 표준 EPUB 2/3 전자책 불러오기·낭독·원본 리치 HTML 보기(`DocxOriginalView`)·목차 이동·EPUB 3/2 각주 3모드 연동 지원
+- **DRM 보호 사전 감지**: `META-INF/encryption.xml`의 본문 암호화 감지 시 안내 메시지를 표시하고, 폰트 난독화만 있는 정상 EPUB은 그대로 허용
+- **장편 단행본 이미지 최적화**: 단일 이미지 512KB / 총량 4MB 제한으로 대용량 EPUB도 OOM 없이 안정적으로 렌더링
+
 ## [v0.9.22] - 2026-12-20
 - **알림음·통화 종료 후 자동 이어듣기**: 문자·카카오톡 알림음(`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK`)이나 전화 수신·통화(`AUDIOFOCUS_LOSS_TRANSIENT` / `OnModeChangedListener`) 시 포커스를 유지한 채 잠시 일시 정지했다가, 종료되면 끊긴 위치에서 바로 자동 재개(`MediaPlayer.pause()` → `start()`, 통화는 `1.5초` 여유 후 재개)
 - **영구 오디오 전환 구분**: 유튜브·음악·웹 브라우저 미디어 등 타 앱 콘텐츠 재생(`AUDIOFOCUS_LOSS`) 시에는 기존대로 일시 정지 유지

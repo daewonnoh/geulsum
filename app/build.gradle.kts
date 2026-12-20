@@ -33,8 +33,8 @@ android {
         applicationId = "io.github.daewonnoh.geulsum"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.9.24"
+        versionCode = 26
+        versionName = "0.9.25"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -132,6 +132,7 @@ dependencies {
     implementation("androidx.media3:media3-session:1.5.1")
 
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    implementation("org.jsoup:jsoup:1.18.3")
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
