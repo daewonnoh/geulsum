@@ -693,44 +693,73 @@
       color: var(--ink);
     }
     .creator-footer {
+      position: relative;
+      overflow: hidden;
       margin-top: 48px;
-      padding: 26px 24px;
+      padding: 26px 28px 26px 32px;
       border-radius: 22px;
       background: var(--surface);
       border: 1px solid var(--border);
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 20px;
+      gap: 28px;
+      box-shadow: 0 10px 30px rgba(30, 36, 51, 0.05);
+    }
+    .creator-footer::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 5px;
+      background: linear-gradient(180deg, #3730a3 0%, #6366f1 65%, #06b6d4 100%);
     }
     .creator-meta {
       display: flex;
-      align-items: flex-start;
-      gap: 14px;
-      max-width: 500px;
+      align-items: center;
+      gap: 16px;
+      flex: 1;
+      min-width: 0;
     }
     .creator-meta .footer-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 11px;
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 16px rgba(55, 48, 163, 0.14);
       flex-shrink: 0;
-      margin-top: 2px;
     }
-    .creator-title {
-      font-size: 0.98rem;
+    .creator-text {
+      min-width: 0;
+    }
+    .creator-title-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      margin-bottom: 4px;
+    }
+    .creator-brand {
+      font-size: 1.06rem;
       font-weight: 800;
       color: var(--ink);
-      margin-bottom: 3px;
+      letter-spacing: -0.02em;
+    }
+    .creator-slogan {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
     }
     .creator-author {
       font-size: 0.88rem;
       font-weight: 600;
       color: var(--ink);
-      margin-bottom: 4px;
+      margin-bottom: 5px;
     }
     .creator-author a {
       color: var(--accent);
+      font-weight: 700;
       text-decoration: none;
     }
     .creator-author a:hover { text-decoration: underline; }
@@ -738,46 +767,71 @@
       font-size: 0.82rem;
       color: var(--muted);
       line-height: 1.5;
+      word-break: keep-all;
     }
+    .creator-desc a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .creator-desc a:hover { opacity: 0.82; }
     .creator-links {
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+      width: 226px;
+    }
+    .creator-btn-primary,
+    .creator-btn-secondary {
+      display: flex;
       align-items: center;
+      justify-content: flex-start;
+      gap: 9px;
+      padding: 10px 15px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: transform 0.15s ease, opacity 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .creator-btn-primary svg,
+    .creator-btn-secondary svg {
+      flex-shrink: 0;
     }
     .creator-btn-primary {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 10px 16px;
-      border-radius: 12px;
       background: var(--accent);
       color: #ffffff;
-      font-size: 0.86rem;
+      border: 1px solid transparent;
       font-weight: 700;
-      text-decoration: none;
       box-shadow: 0 6px 16px rgba(55, 48, 163, 0.22);
-      transition: transform 0.15s ease, opacity 0.15s ease;
     }
     .creator-btn-primary:hover { transform: translateY(-1px); opacity: 0.95; }
     .creator-btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 10px 15px;
-      border-radius: 12px;
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--ink);
-      font-size: 0.85rem;
       font-weight: 600;
-      text-decoration: none;
-      transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
     }
     .creator-btn-secondary:hover {
       border-color: var(--accent);
       color: var(--accent);
       transform: translateY(-1px);
+    }
+    @media (max-width: 720px) {
+      .creator-footer {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 22px 20px 22px 24px;
+        gap: 18px;
+      }
+      .creator-meta {
+        align-items: flex-start;
+      }
+      .creator-links {
+        width: 100%;
+      }
     }
 
     footer {
@@ -1295,25 +1349,28 @@
     <footer class="creator-footer">
       <div class="creator-meta">
         <img src="assets/icon.png" alt="글숨" class="footer-icon" />
-        <div>
-          <div class="creator-title">글숨 · 논문과 책을 소리 내어 읽습니다.</div>
+        <div class="creator-text">
+          <div class="creator-title-row">
+            <span class="creator-brand">글숨</span>
+            <span class="creator-slogan">· 논문과 책을 소리 내어 읽습니다.</span>
+          </div>
           <div class="creator-author">
             제작 · 성균관대학교 국어국문학과
             <a href="https://daewonnoh.github.io/" target="_blank" rel="noopener">노대원 교수</a>
           </div>
           <div class="creator-desc">
-            연구 소개, 논문·발표 자료 및 다른 무료 연구 도구는 홈페이지에서 확인하실 수 있습니다.
+            연구 소개, 논문·발표 자료 및 무료 연구 도구를 <a href="https://daewonnoh.github.io/" target="_blank" rel="noopener">노대원 교수 웹사이트</a>에서 확인하실 수 있습니다.
           </div>
         </div>
       </div>
       <div class="creator-links">
         <a class="creator-btn-primary" href="https://daewonnoh.github.io/" target="_blank" rel="noopener">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          daewonnoh.github.io 방문하기 →
+          <span>daewonnoh.github.io</span>
         </a>
         <a class="creator-btn-secondary" href="mailto:novum@skku.edu">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-          novum@skku.edu
+          <span>novum@skku.edu</span>
         </a>
       </div>
     </footer>
