@@ -454,6 +454,204 @@
       color: var(--muted);
     }
 
+    /* 개편된 핵심 기능 6선 & 전체 기능 아카이브 */
+    .top-features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .feat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .feat-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      box-shadow: 0 10px 28px rgba(55, 48, 163, 0.08);
+    }
+    .feat-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .feat-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .platform-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .platform-pill.both {
+      color: var(--accent);
+    }
+    .feat-card h3 {
+      font-size: 1.06rem;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+    .feat-card p {
+      font-size: 0.9rem;
+      color: var(--muted);
+      line-height: 1.62;
+    }
+    .feat-card code {
+      font-size: 0.84em;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--ink);
+    }
+
+    .all-features-wrap {
+      margin-top: 32px;
+      padding: 24px;
+      border-radius: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .all-features-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .all-features-top h3 {
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    .all-features-top p {
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .feat-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .feat-tab {
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .feat-tab:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .feat-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .feat-groups {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .feat-groups.single-cat {
+      grid-template-columns: 1fr;
+    }
+    .feat-group {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+    .feat-group.hidden {
+      display: none;
+    }
+    .feat-group-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--ink);
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--border);
+    }
+    .feat-group-title svg {
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .feat-list {
+      list-style: none;
+      display: grid;
+      gap: 10px;
+    }
+    .feat-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .feat-list li strong {
+      color: var(--ink);
+      font-weight: 700;
+    }
+    .feat-check {
+      color: var(--accent);
+      font-weight: 800;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .mini-tag {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      vertical-align: middle;
+    }
+    @media (max-width: 720px) {
+      .feat-groups {
+        grid-template-columns: 1fr;
+      }
+      .all-features-wrap {
+        padding: 18px 16px;
+      }
+    }
+
     .install-box {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -826,49 +1024,157 @@
     </section>
 
     <section id="features">
-      <h2 class="section-title">논문 읽기에 특화된 핵심 기능</h2>
-      <p class="section-desc">일반 TTS 앱이 놓치기 쉬운 학술 문서의 구조와 호흡을 그대로 살렸습니다.</p>
-      <div class="grid">
-        <article class="card">
-          <span class="card-tag">각주 처리</span>
-          <h3>각주 3모드 지원</h3>
-          <p>본문 흐름에 맞춰 각주를 <strong>바로 이어서 읽기</strong>, <strong>터치 시에만 읽기</strong>, <strong>건너뛰기</strong> 중 선택할 수 있습니다.</p>
+      <h2 class="section-title">논문과 책 읽기에 특화된 핵심 기능</h2>
+      <p class="section-desc">가장 많이 찾는 핵심 6대 기능부터 세부 편의 기능까지, 학술 문서의 구조와 호흡을 그대로 살렸습니다.</p>
+
+      <!-- 상단: 핵심 기능 6선 -->
+      <div class="top-features-grid">
+        <article class="feat-card">
+          <div class="feat-card-head">
+            <span class="feat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </span>
+            <span class="platform-pill both">Android · Web</span>
+          </div>
+          <h3>4대 문서 포맷 &amp; 스캔 PDF OCR</h3>
+          <p><strong>PDF · DOCX · HWPX · EPUB</strong>(DRM 없는 전자책)을 지원하며, 학술지 2단 편집을 자동 정렬합니다. 텍스트가 없는 스캔 PDF도 <strong>Google ML Kit 한·영 OCR</strong>로 인식해 낭독합니다.</p>
         </article>
-        <article class="card">
-          <span class="card-tag">스마트 필터</span>
-          <h3>한자 병기 · 내주 인용 정리</h3>
-          <p><code>자유주의(自由主義)</code>의 한자 병기나 <code>(김민수, 2024: 12)</code> 같은 내주 인용을 자동으로 걸러 자연스럽게 낭독합니다.</p>
+
+        <article class="feat-card">
+          <div class="feat-card-head">
+            <span class="feat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </span>
+            <span class="platform-pill">Android</span>
+          </div>
+          <h3>MP3 오디오북 추출 &amp; 오프라인 캐싱</h3>
+          <p>논문이나 책 전체를 <strong>MP3 오디오 파일로 한 번에 추출</strong>해 소장·공유하거나, 음성을 미리 캐싱해 지하철·비행기에서도 데이터 걱정 없이 끊김 없이 들을 수 있습니다.</p>
         </article>
-        <article class="card">
-          <span class="card-tag">이중 언어</span>
-          <h3>한·영 자동 성우 전환</h3>
-          <p>영문 초록이나 영어 인용 문장이 나오면 설정된 영어 성우로 자동 전환해 매끄럽게 읽어 줍니다.</p>
+
+        <article class="feat-card">
+          <div class="feat-card-head">
+            <span class="feat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="13" y2="11"/></svg>
+            </span>
+            <span class="platform-pill both">Android · Web</span>
+          </div>
+          <h3>논문 특화 각주 3모드 &amp; 별표 각주</h3>
+          <p>각주를 <strong>바로 이어서 읽기 / 터치 시 읽기 / 건너뛰기</strong>로 자유 전환하며 음색도 구분합니다. 1페이지 하단의 <code>*</code>·<code>**</code> 사사·저자 각주도 제목·이름 직후에 자연스럽게 읽어 줍니다.</p>
         </article>
-        <article class="card">
-          <span class="card-tag">원본 &amp; 리플로우</span>
-          <h3>PDF · DOCX · HWPX · EPUB 원본 뷰 &amp; 여백 크롭</h3>
-          <p>편안한 리플로우 보기와 원본 페이지 보기를 오가며, PDF 상하좌우 여백을 잘라내어 읽기 화면을 넓힐 수 있습니다.</p>
+
+        <article class="feat-card">
+          <div class="feat-card-head">
+            <span class="feat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            </span>
+            <span class="platform-pill both">Android · Web</span>
+          </div>
+          <h3>스마트 학술 필터 &amp; 한·영 자동 전환</h3>
+          <p><code>자유주의(自由主義)</code> 한자·영문 병기와 <code>(김민수, 2024: 12)</code> 내주 인용을 생략하고, 표·수식은 캡션만 읽도록 정리합니다. 영문 초록·인용이 나오면 영어 성우로 자동 전환합니다.</p>
         </article>
-        <article class="card">
-          <span class="card-tag">연구 메모</span>
-          <h3>형광펜 · 음성 메모 · Markdown 내보내기</h3>
-          <p>듣는 중 원터치로 문장을 형광펜 표시하거나 음성 메모를 남기고, 전체 노트를 Markdown으로 공유할 수 있습니다.</p>
+
+        <article class="feat-card">
+          <div class="feat-card-head">
+            <span class="feat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+            </span>
+            <span class="platform-pill both">Android · Web</span>
+          </div>
+          <h3>오프라인 Supertonic 3·2 &amp; 다양한 성우</h3>
+          <p>인터넷 없이 쓰는 <strong>Supertonic 3(31개 언어)</strong>·<strong>Supertonic 2(경량)</strong> 10성우, 무료 <strong>Edge Neural TTS</strong>, 기기 TTS는 물론 <strong>Google·Azure·로컬 GPU 서버</strong>까지 폭넓게 지원합니다.</p>
         </article>
-        <article class="card">
-          <span class="card-tag">자체 업데이트</span>
-          <h3>오프라인 캐싱 · 인앱 업데이트</h3>
-          <p>문서 전체 음성을 미리 캐싱하거나 MP3로 내보낼 수 있으며, 새 버전이 나오면 앱 안에서 바로 업데이트합니다.</p>
-        </article>
-        <article class="card">
-          <span class="card-tag">최신 v0.9.27 개선</span>
-          <h3>오프라인 모델 관리 · EPUB 지원 &amp; 자동 이어듣기</h3>
-          <p>설치된 Supertonic 3 / 2 모델 용량을 설정에서 한눈에 확인하고 바로 삭제할 수 있으며, DRM 없는 EPUB 전자책 지원과 통화·알림음 자동 이어듣기를 제공합니다.</p>
+
+        <article class="feat-card">
+          <div class="feat-card-head">
+            <span class="feat-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            </span>
+            <span class="platform-pill both">Android · Web</span>
+          </div>
+          <h3>원본·리플로우 뷰 &amp; 연구 메모</h3>
+          <p>텍스트 리플로우와 원본 페이지 보기를 오가며(웹은 <strong>나란히 보기</strong> 지원), PDF 여백 크롭, <strong>4색 형광펜 · 텍스트/음성 메모</strong> 기록 및 <strong>Markdown 내보내기</strong>를 제공합니다.</p>
         </article>
       </div>
+
+      <!-- 하단: 전체 세부 기능 아카이브 -->
+      <div class="all-features-wrap">
+        <div class="all-features-top">
+          <div>
+            <h3>전체 세부 기능 한눈에 보기</h3>
+            <p>카테고리를 눌러 글숨에 담긴 모든 세부 기능을 확인해 보세요.</p>
+          </div>
+          <div class="feat-tabs" role="tablist" aria-label="기능 카테고리 필터">
+            <button type="button" class="feat-tab active" data-cat="all" role="tab" aria-selected="true">전체</button>
+            <button type="button" class="feat-tab" data-cat="parsing" role="tab" aria-selected="false">문서 · 파싱</button>
+            <button type="button" class="feat-tab" data-cat="voice" role="tab" aria-selected="false">낭독 · 음성</button>
+            <button type="button" class="feat-tab" data-cat="playback" role="tab" aria-selected="false">재생 · 편의</button>
+            <button type="button" class="feat-tab" data-cat="view" role="tab" aria-selected="false">화면 · 메모 · 안심</button>
+          </div>
+        </div>
+
+        <div class="feat-groups" id="feat-groups">
+          <div class="feat-group" data-cat="parsing">
+            <div class="feat-group-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>문서 · 파싱</span>
+            </div>
+            <ul class="feat-list">
+              <li><span class="feat-check">✓</span><span><strong>2단(다단) 학술지 자동 정렬</strong> — 좌·우 칼럼을 감지해 자연스러운 읽기 순서로 재구성합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>목차(TOC) 자동 추출 &amp; 이동</strong> — 장·절 헤딩을 분석해 원하는 섹션으로 바로 점프합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>스캔 PDF 자동 OCR</strong> — 텍스트가 없는 이미지 PDF를 자동 감지해 한·영 문자를 인식합니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>EPUB 2/3 전자책 &amp; DRM 사전 감지</strong> — DRM 없는 전자책의 리치 HTML 보기·각주·대용량 이미지 최적화를 지원합니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>내장 샘플 논문 즉시 체험</strong> — 파일을 올리지 않아도 설치 직후 각주·필터·한영 전환을 바로 테스트합니다.</span></li>
+            </ul>
+          </div>
+
+          <div class="feat-group" data-cat="voice">
+            <div class="feat-group-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+              <span>낭독 · 필터 · 음성</span>
+            </div>
+            <ul class="feat-list">
+              <li><span class="feat-check">✓</span><span><strong>사용자 맞춤 발음 사전</strong> — 전공 용어·약어를 일반 치환 및 정규식(Regex)으로 등록합니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>학술 약어·URL 자연 발음</strong> — <code>p. 42</code>→42쪽, <code>et al.</code>→등, 웹 주소는 ‘웹 링크’로 부드럽게 변환합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>표·수식 3모드</strong> — 그대로 읽기 / 캡션만 읽기 / 모두 건너뛰기 중 선택할 수 있습니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>참고문헌(References) 자동 정지</strong> — 본문이 끝나고 참고문헌이 시작되면 자동으로 낭독을 멈춥니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>오프라인 모델 용량 관리 &amp; 미리 듣기</strong> — Supertonic 3/2 설치 용량 확인·원터치 삭제와 성우별 미리 듣기를 지원합니다.</span></li>
+            </ul>
+          </div>
+
+          <div class="feat-group" data-cat="playback">
+            <div class="feat-group-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+              <span>재생 · 백그라운드 · 편의</span>
+            </div>
+            <ul class="feat-list">
+              <li><span class="feat-check">✓</span><span><strong>화면 꺼짐 백그라운드 재생</strong> — 잠금화면·알림창·블루투스 이어폰 버튼으로 장시간 안정 제어합니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>통화·알림음 자동 이어듣기</strong> — 카톡 알림·전화가 오면 잠시 멈췄다가 종료 후 끊긴 자리에서 자동 재개합니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>수면 타이머</strong> — 15·30·45·60분, 현재 문단 끝, 현재 챕터 끝 정지를 지원합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>배속·음높이·볼륨 세밀 제어</strong> — 0.8x~2.5x 배속(피치 유지), 음높이(톤), 문장·문단 단위 탐색을 제공합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>데스크톱 단축키 &amp; 인앱 업데이트</strong> — 웹 키보드 단축키(<code>Space</code>, <code>←/→</code>, <code>↑/↓</code>)<span class="mini-tag">Web</span>와 앱 내 첫 실행 온보딩·새 버전 업데이트 확인<span class="mini-tag">Android</span>을 제공합니다.</span></li>
+            </ul>
+          </div>
+
+          <div class="feat-group" data-cat="view">
+            <div class="feat-group-title">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+              <span>화면 · 메모 · 개인정보 보호</span>
+            </div>
+            <ul class="feat-list">
+              <li><span class="feat-check">✓</span><span><strong>3종 읽기 테마</strong> — 라이트(Prism Glass) · 페이퍼(Indigo Paper) · 다크(Obsidian Prism)를 지원합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>PDF 상하좌우 여백 크롭</strong> — 불필요한 여백을 잘라내어 모바일 화면에서 본문을 크게 봅니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>텍스트 + 원본 PDF 나란히 보기</strong> — 데스크톱 넓은 화면에서 현재 낭독 문장을 양쪽 화면에 실시간 동기화합니다.<span class="mini-tag">Web</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>4색 형광펜 · 음성 메모 · Markdown</strong> — 듣는 중 음성 메모를 녹음하고 전체 주석을 Markdown으로 내보냅니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>100% 로컬 저장 · 무광고 · 무가입</strong> — 모든 논문과 메모는 사용자 기기 안에만 저장되며 개인 추적을 하지 않습니다.</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
       <div class="voice-banner">
         <div>
           <h3>어떤 목소리(성우)로 들을 수 있나요?</h3>
-          <p>인터넷 없이 듣는 Supertonic 2부터 바로 쓰는 Edge 음성까지, 전체 성우 목록과 특징을 한눈에 비교해 보세요.</p>
+          <p>인터넷 없이 듣는 Supertonic 3 · 2(10성우)부터 바로 쓰는 Edge 음성·로컬 서버까지, 전체 성우 목록을 한눈에 비교해 보세요.</p>
         </div>
         <a class="btn-secondary" href="voices.html">지원 성우 · 목소리 가이드 보기 →</a>
       </div>
@@ -997,6 +1303,29 @@
         root.setAttribute("data-theme", next);
         try { localStorage.setItem(KEY, next); } catch (_) {}
         syncIcon();
+      });
+    })();
+
+    (function initFeatureTabs() {
+      const tabs = Array.from(document.querySelectorAll(".feat-tab"));
+      const groupsWrap = document.getElementById("feat-groups");
+      const groups = Array.from(document.querySelectorAll(".feat-group"));
+      if (!tabs.length || !groupsWrap) return;
+
+      tabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+          const cat = tab.dataset.cat || "all";
+          tabs.forEach(t => {
+            const active = t === tab;
+            t.classList.toggle("active", active);
+            t.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          groupsWrap.classList.toggle("single-cat", cat !== "all");
+          groups.forEach(g => {
+            const show = cat === "all" || g.dataset.cat === cat;
+            g.classList.toggle("hidden", !show);
+          });
+        });
       });
     })();
 
