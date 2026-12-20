@@ -477,7 +477,7 @@ private fun PlaybackAndDisplayTab(
                 val (bgColor, accentColor, hlColor) = when (mode) {
                     ReaderThemeMode.LIGHT -> Triple(Color(0xFFF7F8FC), Color(0xFF3730A3), Color(0xFFFEF08A))
                     ReaderThemeMode.SEPIA -> Triple(Color(0xFFF6F1E7), Color(0xFF4338CA), Color(0xFFFDE68A))
-                    ReaderThemeMode.DARK -> Triple(Color(0xFF0D1025), Color(0xFF818CF8), Color(0xFF22D3EE))
+                    ReaderThemeMode.DARK -> Triple(Color(0xFF000000), Color(0xFF818CF8), Color(0xFF22D3EE))
                 }
                 Surface(
                     onClick = { onSetTheme(mode) },

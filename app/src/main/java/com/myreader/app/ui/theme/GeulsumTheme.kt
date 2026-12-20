@@ -64,17 +64,17 @@ private val SepiaReaderPalette = ReaderPalette(
 )
 
 private val DarkReaderPalette = ReaderPalette(
-    background = Color(0xFF0D1025),
-    surface = Color(0xFF161B38),
-    surfaceElevated = Color(0xFF1D2348),
-    ink = Color(0xFFF1F5F9),
-    mutedInk = Color(0xFF94A3B8),
+    background = Color(0xFF000000),
+    surface = Color(0xFF0F1117),
+    surfaceElevated = Color(0xFF171A23),
+    ink = Color(0xFFDDE2EC),
+    mutedInk = Color(0xFF8B94A6),
     accent = Color(0xFF818CF8),
-    onAccent = Color(0xFF0B0E1E),
-    activeHighlight = Color(0xFF2E3A75),
-    footnoteSurface = Color(0xFF192145),
-    footnoteBorder = Color(0xFF374380),
-    divider = Color(0xFF262E59)
+    onAccent = Color(0xFF000000),
+    activeHighlight = Color(0xFF1E2854),
+    footnoteSurface = Color(0xFF121626),
+    footnoteBorder = Color(0xFF2B355E),
+    divider = Color(0xFF202430)
 )
 
 val LocalReaderPalette = staticCompositionLocalOf { LightReaderPalette }
