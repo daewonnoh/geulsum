@@ -221,16 +221,18 @@ class WebSpeechTtsClient {
           }
         }
       } else if (attempt === 1) {
-        // Fallback: prefer local built-in voice with neutral pitch, or leave unset on Android
-        if (!isAndroid) {
-          const localVoice = this.pickVoice(voices, language, settings, true);
-          if (localVoice && localVoice.localService) {
-            utterance.voice = localVoice;
-            utterance.lang = localVoice.lang || targetLang;
-          }
+        // Fallback: explicitly bind a local built-in voice (works on Android devices where voice=null fails)
+        const localVoice = this.pickVoice(voices, language, settings, true);
+        if (localVoice && localVoice.localService) {
+          utterance.voice = localVoice;
+          utterance.lang = localVoice.lang || targetLang;
         }
+      } else {
+        // attempt === 2: minimal safe options with system default engine
+        utterance.lang = 'ko-KR';
+        utterance.rate = 1.0;
+        utterance.pitch = 1.0;
       }
-      // attempt === 2: leave voice unset (system default) with lang ko-KR
 
       utterance.onend = () => {
         if (this.sessionId !== mySession) return;
@@ -249,16 +251,22 @@ class WebSpeechTtsClient {
 
         // Automatic fallback retries on synthesis-failed / voice errors
         if (attempt < 2) {
+          if (attempt === 1) {
+            window.speechSynthesis.cancel();
+          }
           this.startTimer = setTimeout(() => {
             this.startTimer = null;
             speakChunkAt(chunkIdx, attempt + 1);
-          }, 120);
+          }, attempt === 1 ? 200 : 120);
           return;
         }
 
         const code = e.error ? ` (${e.error})` : '';
+        const hint = isAndroid
+          ? ' 기기 설정 → 일반 → 글자 읽어주기(TTS)에서 기본 엔진(삼성 TTS 또는 Google)을 확인하거나,'
+          : ' 설정에서 다른 성우를 선택하거나';
         onError(
-          `브라우저 기본 음성 합성에 실패했습니다${code}. 설정에서 다른 성우를 선택하거나 Supertonic 3·2(오프라인)를 이용해 주세요.`,
+          `브라우저 기본 음성 합성에 실패했습니다${code}.${hint} Supertonic 3·2(오프라인)를 이용해 주세요.`,
         );
       };
 
