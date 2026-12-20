@@ -58,6 +58,7 @@ export default function App() {
     statusMessage,
     viewMode,
     themeMode,
+    fontSizePx,
     sidebarTab,
     sidebarOpen,
     activeFootnotePopup,
@@ -68,6 +69,7 @@ export default function App() {
     selectDocument,
     setViewMode,
     setThemeMode,
+    setFontSizePx,
     setSidebarTab,
     setSidebarOpen,
     setSettingsOpen,
@@ -90,6 +92,7 @@ export default function App() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeSegRef = useRef<HTMLSpanElement | null>(null);
+  const [isDragging, setIsDragging] = React.useState(false);
 
   const activeDoc = useMemo(
     () => documents.find((d) => d.id === activeDocId) ?? documents[0],
@@ -159,12 +162,37 @@ export default function App() {
     filterConfig.normalizeAcademicAbbr;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden" style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
+    <div
+      className="relative flex h-screen flex-col overflow-hidden"
+      style={{ background: 'var(--bg)', color: 'var(--ink)' }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!isDragging) setIsDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file) void loadFile(file);
+      }}
+    >
+      {isDragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-indigo-950/55 backdrop-blur-xs">
+          <div className="rounded-3xl border-2 border-dashed border-white bg-indigo-900/80 px-10 py-8 text-center text-white shadow-2xl">
+            <FilePlus2 className="mx-auto mb-3 h-10 w-10" />
+            <div className="text-lg font-extrabold">여기에 파일을 놓아 바로 열기</div>
+            <div className="mt-1 text-xs opacity-80">PDF · DOCX · HWPX · EPUB 지원</div>
+          </div>
+        </div>
+      )}
       {/* Hidden file input */}
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.docx,.hwpx"
+        accept=".pdf,.docx,.hwpx,.epub"
         onChange={handleFileChange}
         className="hidden"
       />
@@ -390,7 +418,7 @@ export default function App() {
                 }}
               >
                 <FilePlus2 className="h-4 w-4" />
-                {isLoadingFile ? '문서 분석 중...' : '논문 파일 열기 (PDF·DOCX·HWPX)'}
+                {isLoadingFile ? '문서 분석 중...' : '파일 열기 (PDF·DOCX·HWPX·EPUB)'}
               </button>
             </div>
           </aside>
@@ -423,6 +451,29 @@ export default function App() {
                   </div>
                 )}
 
+                <div className="mb-3 flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFontSizePx(fontSizePx - 1)}
+                    className="rounded-lg border px-2 py-1 text-xs font-bold hover:opacity-80"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                    title="글자 작게"
+                  >
+                    A-
+                  </button>
+                  <span className="min-w-[38px] text-center text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                    {fontSizePx}px
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFontSizePx(fontSizePx + 1)}
+                    className="rounded-lg border px-2 py-1 text-xs font-bold hover:opacity-80"
+                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                    title="글자 크게"
+                  >
+                    A+
+                  </button>
+                </div>
                 <article
                   className="space-y-5 rounded-2xl border p-7 shadow-sm sm:p-9"
                   style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -460,7 +511,7 @@ export default function App() {
                     }
 
                     return (
-                      <p key={para.index} className="text-[16px] leading-[1.85]">
+                      <p key={para.index} className="leading-[1.85]" style={{ fontSize: `${fontSizePx}px` }}>
                         {segEntries.map(({ index, seg }) => {
                           const active = index === currentIndex;
                           if (seg.isFootnote) {
@@ -558,9 +609,20 @@ export default function App() {
 
       {/* Bottom Fixed Player Bar */}
       <footer
-        className="flex h-20 shrink-0 items-center justify-between gap-4 border-t px-5"
+        className="relative flex h-20 shrink-0 items-center justify-between gap-4 border-t px-5"
         style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
       >
+        {segments.length > 0 && (
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, segments.length - 1)}
+            value={currentIndex}
+            onChange={(e) => playAt(Number(e.target.value))}
+            className="absolute left-0 right-0 -top-2 h-3 w-full cursor-pointer accent-indigo-700"
+            aria-label="문장 진행률 이동"
+          />
+        )}
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <button
             type="button"

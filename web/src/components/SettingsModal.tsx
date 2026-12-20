@@ -22,6 +22,9 @@ export const SettingsModal: React.FC = () => {
     setFootnoteMode,
     toggleFilterOption,
     setTableMathMode,
+    addPronunciationRule,
+    deletePronunciationRule,
+    previewVoice,
     updateTtsSettings,
     refreshSupertonicStatus,
     downloadSupertonicModel,
@@ -30,6 +33,9 @@ export const SettingsModal: React.FC = () => {
   } = useReaderStore();
 
   const [voices, setVoices] = useState<WebVoiceOption[]>([]);
+  const [rulePattern, setRulePattern] = useState('');
+  const [ruleReplacement, setRuleReplacement] = useState('');
+  const [ruleIsRegex, setRuleIsRegex] = useState(false);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -75,9 +81,19 @@ export const SettingsModal: React.FC = () => {
 
         {/* TTS Engine Selector */}
         <section className="mb-6 space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
-            음성 합성 엔진
-          </h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+              음성 합성 엔진
+            </h3>
+            <button
+              type="button"
+              onClick={previewVoice}
+              className="rounded-full border px-2.5 py-1 text-[11px] font-bold transition hover:opacity-80"
+              style={{ borderColor: 'var(--accent)', color: 'var(--accent)', background: 'var(--footnote-bg)' }}
+            >
+              미리 듣기 ▶
+            </button>
+          </div>
           <select
             value={ttsSettings.engineId}
             onChange={(e) => {
@@ -391,6 +407,75 @@ export const SettingsModal: React.FC = () => {
               );
             })}
           </div>
+        </section>
+        <section className="mt-6 space-y-2.5">
+          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+            사용자 발음 사전
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={rulePattern}
+              onChange={(e) => setRulePattern(e.target.value)}
+              placeholder="원본 단어 (예: LLM)"
+              className="min-w-[120px] flex-1 rounded-lg border px-2.5 py-1.5 text-xs"
+              style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
+            />
+            <input
+              type="text"
+              value={ruleReplacement}
+              onChange={(e) => setRuleReplacement(e.target.value)}
+              placeholder="읽을 발음 (예: 엘엘엠)"
+              className="min-w-[120px] flex-1 rounded-lg border px-2.5 py-1.5 text-xs"
+              style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!rulePattern.trim()) return;
+                addPronunciationRule(rulePattern, ruleReplacement, ruleIsRegex);
+                setRulePattern('');
+                setRuleReplacement('');
+              }}
+              className="rounded-lg px-3 py-1.5 text-xs font-bold text-white"
+              style={{ background: 'var(--accent)' }}
+            >
+              추가
+            </button>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px]" style={{ color: 'var(--muted)' }}>
+            <input
+              type="checkbox"
+              checked={ruleIsRegex}
+              onChange={(e) => setRuleIsRegex(e.target.checked)}
+              className="h-3.5 w-3.5 accent-indigo-700"
+            />
+            정규식(Regex)으로 등록
+          </label>
+          {filterConfig.pronunciationRules.length > 0 && (
+            <ul className="space-y-1.5 pt-1">
+              {filterConfig.pronunciationRules.map((rule) => (
+                <li
+                  key={rule.id}
+                  className="flex items-center justify-between rounded-lg border px-3 py-1.5 text-xs"
+                  style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+                >
+                  <span>
+                    <strong>{rule.pattern}</strong> → {rule.replacement || '(생략)'}
+                    {rule.isRegex && <span className="ml-1.5 opacity-60">[Regex]</span>}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => deletePronunciationRule(rule.id)}
+                    className="text-red-500 hover:opacity-75"
+                    aria-label="규칙 삭제"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </div>

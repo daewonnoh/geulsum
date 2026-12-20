@@ -53,6 +53,7 @@ interface ReaderState {
 
   viewMode: ReaderViewMode;
   themeMode: ReaderThemeMode;
+  fontSizePx: number;
   sidebarTab: 'LIBRARY' | 'TOC' | 'NOTES';
   sidebarOpen: boolean;
   settingsOpen: boolean;
@@ -68,6 +69,7 @@ interface ReaderState {
   selectDocument: (docId: string) => void;
   setViewMode: (mode: ReaderViewMode) => void;
   setThemeMode: (mode: ReaderThemeMode) => void;
+  setFontSizePx: (size: number) => void;
   setSidebarTab: (tab: 'LIBRARY' | 'TOC' | 'NOTES') => void;
   setSidebarOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
@@ -90,6 +92,9 @@ interface ReaderState {
     key: 'stripHanjaInParentheses' | 'skipInlineCitations' | 'normalizeAcademicAbbr' | 'stopAtReferences',
   ) => void;
   setTableMathMode: (mode: TableMathMode) => void;
+  addPronunciationRule: (pattern: string, replacement: string, isRegex: boolean) => void;
+  deletePronunciationRule: (id: number) => void;
+  previewVoice: () => void;
   updateTtsSettings: (patch: Partial<TtsSettings>) => void;
   refreshSupertonicStatus: () => Promise<void>;
   downloadSupertonicModel: () => Promise<void>;
@@ -304,6 +309,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
 
     viewMode: 'REFLOW',
     themeMode: 'SEPIA',
+    fontSizePx: 16,
     sidebarTab: 'TOC',
     sidebarOpen: true,
     settingsOpen: false,
@@ -374,6 +380,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
 
     setViewMode: (viewMode) => set({ viewMode }),
     setThemeMode: (themeMode) => set({ themeMode }),
+    setFontSizePx: (size) => set({ fontSizePx: Math.max(13, Math.min(24, size)) }),
     setSidebarTab: (sidebarTab) => set({ sidebarTab }),
     setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
@@ -548,6 +555,63 @@ export const useReaderStore = create<ReaderState>((set, get) => {
         curPara,
       );
       set({ filterConfig: nextFilter, segments: nextQueue, currentIndex: nextIdx });
+    },
+
+    addPronunciationRule: (pattern, replacement, isRegex) => {
+      const p = pattern.trim();
+      if (!p) return;
+      const state = get();
+      const nextRule = { id: Date.now(), pattern: p, replacement, isRegex, enabled: true };
+      const nextFilter = { ...state.filterConfig, pronunciationRules: [...state.filterConfig.pronunciationRules, nextRule] };
+      const doc = getActiveDoc(state.documents, state.activeDocId);
+      const curPara = state.segments[state.currentIndex]?.paragraphIndex ?? 0;
+      const { nextQueue, nextIdx } = rebuildQueue(doc, state.ttsSettings.footnoteMode, nextFilter, state.ttsSettings.announceFootnoteCue, curPara);
+      set({ filterConfig: nextFilter, segments: nextQueue, currentIndex: nextIdx });
+    },
+
+    deletePronunciationRule: (id) => {
+      const state = get();
+      const nextFilter = { ...state.filterConfig, pronunciationRules: state.filterConfig.pronunciationRules.filter((r) => r.id !== id) };
+      const doc = getActiveDoc(state.documents, state.activeDocId);
+      const curPara = state.segments[state.currentIndex]?.paragraphIndex ?? 0;
+      const { nextQueue, nextIdx } = rebuildQueue(doc, state.ttsSettings.footnoteMode, nextFilter, state.ttsSettings.announceFootnoteCue, curPara);
+      set({ filterConfig: nextFilter, segments: nextQueue, currentIndex: nextIdx });
+    },
+
+    previewVoice: () => {
+      const state = get();
+      const sample = '안녕하세요, 글숨 웹 버전 미리 듣기 음성입니다.';
+      stopAllAudio();
+      set({ isPlaying: false });
+      if (state.ttsSettings.engineId === 'web-speech') {
+        webSpeechClient.speak(sample, 'ko-KR', false, state.ttsSettings, () => {}, (err) => set({ errorMessage: err }));
+        return;
+      }
+      const myToken = playbackToken;
+      set({ isSynthesizing: true, errorMessage: null });
+      const run = async () => {
+        try {
+          const blob =
+            state.ttsSettings.engineId === 'supertonic'
+              ? await supertonicClient.synthesize(sample, state.ttsSettings.supertonicKoVoice, 'ko-KR', 1.0)
+              : state.ttsSettings.engineId === 'supertonic-2'
+                ? await supertonic2Client.synthesize(sample, state.ttsSettings.supertonicKoVoice, 'ko-KR', 1.0)
+                : await cloudByokClient.synthesize(sample, 'ko-KR', false, state.ttsSettings);
+          if (myToken !== playbackToken) return;
+          const url = URL.createObjectURL(blob);
+          activeAudioUrl = url;
+          const audio = new Audio(url);
+          audio.volume = state.ttsSettings.volume;
+          audio.playbackRate = state.ttsSettings.speechRate;
+          activeAudioEl = audio;
+          set({ isSynthesizing: false });
+          await audio.play();
+        } catch (e) {
+          if (myToken !== playbackToken) return;
+          set({ isSynthesizing: false, errorMessage: e instanceof Error ? e.message : '미리 듣기 실패' });
+        }
+      };
+      void run();
     },
 
     updateTtsSettings: (patch) => {
