@@ -1354,12 +1354,14 @@
           btn.textContent = "Android " + tag + " APK";
         }
         if (meta) {
+          const mb = apk && apk.size ? (apk.size / (1024 * 1024)).toFixed(1) + " MB" : "";
+          const parts = [];
+          if (mb) parts.push(mb);
           if (totalDownloads > 0) {
-            meta.innerHTML = '누적 <strong style="color:var(--ink);font-variant-numeric:tabular-nums;">' +
-              totalDownloads.toLocaleString("ko-KR") + '</strong>회 다운로드';
-          } else {
-            meta.textContent = "";
+            parts.push('누적 <strong style="color:var(--ink);font-variant-numeric:tabular-nums;">' +
+              totalDownloads.toLocaleString("ko-KR") + '</strong>회 다운로드');
           }
+          meta.innerHTML = parts.join(" · ");
         }
       };
 
