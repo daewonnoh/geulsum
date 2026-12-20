@@ -110,12 +110,53 @@ export function detectLanguage(text: string): SpeechLanguage {
   return latinCount / total >= 0.72 ? 'en-US' : 'ko-KR';
 }
 
+const UNICODE_ROMAN_MAP: Record<string, string> = {
+  'Ⅰ': '1', 'Ⅱ': '2', 'Ⅲ': '3', 'Ⅳ': '4', 'Ⅴ': '5', 'Ⅵ': '6',
+  'Ⅶ': '7', 'Ⅷ': '8', 'Ⅸ': '9', 'Ⅹ': '10', 'Ⅺ': '11', 'Ⅻ': '12',
+  'ⅰ': '1', 'ⅱ': '2', 'ⅲ': '3', 'ⅳ': '4', 'ⅴ': '5', 'ⅵ': '6',
+  'ⅶ': '7', 'ⅷ': '8', 'ⅸ': '9', 'ⅹ': '10', 'ⅺ': '11', 'ⅻ': '12',
+};
+
+const ASCII_ROMAN_MAP: Record<string, string> = {
+  I: '1', II: '2', III: '3', IV: '4', V: '5',
+  VI: '6', VII: '7', VIII: '8', IX: '9', X: '10',
+  XI: '11', XII: '12', XIII: '13', XIV: '14', XV: '15',
+  XVI: '16', XVII: '17', XVIII: '18', XIX: '19', XX: '20',
+};
+
+const unicodeRomanRegex = /[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺⅻ]/g;
+const leadingRomanRegex = /^(\s*)(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)([.)]\s+)(?![A-Z][a-z])/;
+const parenLowerRomanRegex = /\((xx|xix|xviii|xvii|xvi|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)\)/g;
+const koPrefixRomanRegex = /(제|유형|표|그림|도표|항목|단계|부|권|편|장|절|세션)(\s*)(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?=\s|$|[.,:;)\]}장절세부편권항])/g;
+const enPrefixRomanRegex = /\b(Chapter|Section|Part|Vol\.?|Table|Fig\.?|Figure|Book|Act|Phase|Type)\s+(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\b/gi;
+
+export function normalizeRomanNumerals(text: string): string {
+  let out = text.replace(unicodeRomanRegex, (ch) => UNICODE_ROMAN_MAP[ch] ?? ch);
+  out = out.replace(leadingRomanRegex, (_, ws: string, r: string, sep: string) => {
+    const num = ASCII_ROMAN_MAP[r.toUpperCase()];
+    return num ? `${ws}${num}${sep}` : _;
+  });
+  out = out.replace(parenLowerRomanRegex, (_, r: string) => {
+    const num = ASCII_ROMAN_MAP[r.toUpperCase()];
+    return num ? `(${num})` : _;
+  });
+  out = out.replace(koPrefixRomanRegex, (_, prefix: string, ws: string, r: string) => {
+    const num = ASCII_ROMAN_MAP[r.toUpperCase()];
+    return num ? `${prefix}${ws}${num}` : _;
+  });
+  out = out.replace(enPrefixRomanRegex, (_, prefix: string, r: string) => {
+    const num = ASCII_ROMAN_MAP[r.toUpperCase()];
+    return num ? `${prefix} ${num}` : _;
+  });
+  return out;
+}
+
 export function processForSpeech(
   text: string,
   config: SmartFilterConfig,
   language: SpeechLanguage = detectLanguage(text),
 ): string {
-  let result = text;
+  let result = normalizeRomanNumerals(text);
 
   if (config.stripHanjaInParentheses) {
     result = result.replace(pureHanjaParenRegex, '');

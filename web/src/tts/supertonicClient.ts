@@ -46,7 +46,21 @@ function createGaussianRng(seed: number): () => number {
 }
 
 function preprocessText(rawText: string, lang: 'ko' | 'en'): string {
-  const nfkd = rawText.normalize('NFKD').replace(/\s{2,}/g, ' ').trim();
+  let text = rawText
+    .replace(/[·ㆍ…]/g, ', ')
+    .replace(/[「」『』]/g, '"')
+    .replace(/[〈〉《》【】]/g, ' ')
+    .replace(/①/g, '1. ').replace(/②/g, '2. ').replace(/③/g, '3. ')
+    .replace(/④/g, '4. ').replace(/⑤/g, '5. ').replace(/⑥/g, '6. ')
+    .replace(/⑦/g, '7. ').replace(/⑧/g, '8. ').replace(/⑨/g, '9. ').replace(/⑩/g, '10. ');
+  if (lang === 'ko') {
+    text = text
+      .replace(/(\d)\s*[~～]\s*(\d)/g, '$1에서 $2')
+      .replace(/[~～]/g, ', ')
+      .replace(/%/g, ' 퍼센트')
+      .replace(/℃/g, ' 도');
+  }
+  const nfkd = text.normalize('NFKD').replace(/\s{2,}/g, ' ').trim();
   const safe = nfkd.endsWith('.') || nfkd.endsWith('!') || nfkd.endsWith('?') ? nfkd : `${nfkd}.`;
   return `<${lang}>${safe}</${lang}>`;
 }

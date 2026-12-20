@@ -39,6 +39,18 @@ describe('smartFilter', () => {
     expect(isTableOrFigureCaption('Table 2: Model performance')).toBe(true);
     expect(isTableOrFigureCaption('일반 본문 문장입니다.')).toBe(false);
   });
+
+  it('normalizes Unicode and contextual ASCII Roman numerals safely', () => {
+    expect(processForSpeech('Ⅱ. 이론적 배경', DEFAULT_SMART_FILTER)).toBe('2. 이론적 배경');
+    expect(processForSpeech('유형 Ⅳ와 Ⅻ장 참고', DEFAULT_SMART_FILTER)).toBe('유형 4와 12장 참고');
+    expect(processForSpeech('IV. 결론 및 제언', DEFAULT_SMART_FILTER)).toBe('4. 결론 및 제언');
+    expect(processForSpeech('(ii) 방법론', DEFAULT_SMART_FILTER)).toBe('(2) 방법론');
+    expect(processForSpeech('제II장 및 표 III', DEFAULT_SMART_FILTER)).toBe('제2장 및 표 3');
+    expect(processForSpeech('Chapter IV and Vol. III', DEFAULT_SMART_FILTER, 'en-US')).toBe('Chapter 4 and Vol. 3');
+    // False positive guards
+    expect(processForSpeech('I think AI works well.', DEFAULT_SMART_FILTER, 'en-US')).toBe('I think AI works well.');
+    expect(processForSpeech('I. Kant wrote this.', DEFAULT_SMART_FILTER, 'en-US')).toBe('I. Kant wrote this.');
+  });
 });
 
 describe('speechQueue', () => {

@@ -129,12 +129,51 @@ object SmartTextProcessor {
         return if (latinRatio >= 0.72f) SpeechLanguage.ENGLISH else SpeechLanguage.KOREAN
     }
 
+    private val unicodeRomanMap = mapOf(
+        'Ⅰ' to "1", 'Ⅱ' to "2", 'Ⅲ' to "3", 'Ⅳ' to "4", 'Ⅴ' to "5", 'Ⅵ' to "6",
+        'Ⅶ' to "7", 'Ⅷ' to "8", 'Ⅸ' to "9", 'Ⅹ' to "10", 'Ⅺ' to "11", 'Ⅻ' to "12",
+        'ⅰ' to "1", 'ⅱ' to "2", 'ⅲ' to "3", 'ⅳ' to "4", 'ⅴ' to "5", 'ⅵ' to "6",
+        'ⅶ' to "7", 'ⅷ' to "8", 'ⅸ' to "9", 'ⅹ' to "10", 'ⅺ' to "11", 'ⅻ' to "12"
+    )
+    private val asciiRomanMap = mapOf(
+        "I" to "1", "II" to "2", "III" to "3", "IV" to "4", "V" to "5",
+        "VI" to "6", "VII" to "7", "VIII" to "8", "IX" to "9", "X" to "10",
+        "XI" to "11", "XII" to "12", "XIII" to "13", "XIV" to "14", "XV" to "15",
+        "XVI" to "16", "XVII" to "17", "XVIII" to "18", "XIX" to "19", "XX" to "20"
+    )
+    private val unicodeRomanRegex = Regex("[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺⅻ]")
+    private val leadingRomanRegex = Regex("^(\\s*)(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)([.)]\\s+)(?![A-Z][a-z])")
+    private val parenLowerRomanRegex = Regex("\\((xx|xix|xviii|xvii|xvi|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)\\)")
+    private val koPrefixRomanRegex = Regex("(제|유형|표|그림|도표|항목|단계|부|권|편|장|절|세션)(\\s*)(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?=\\s|$|[.,:;)\\]}장절세부편권항])")
+    private val enPrefixRomanRegex = Regex("\\b(Chapter|Section|Part|Vol\\.?|Table|Fig\\.?|Figure|Book|Act|Phase|Type)\\s+(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\\b", RegexOption.IGNORE_CASE)
+
+    fun normalizeRomanNumerals(text: String): String {
+        var out = unicodeRomanRegex.replace(text) { m -> unicodeRomanMap[m.value[0]] ?: m.value }
+        out = leadingRomanRegex.replace(out) { m ->
+            val num = asciiRomanMap[m.groupValues[2].uppercase()] ?: return@replace m.value
+            "${m.groupValues[1]}$num${m.groupValues[3]}"
+        }
+        out = parenLowerRomanRegex.replace(out) { m ->
+            val num = asciiRomanMap[m.groupValues[1].uppercase()] ?: return@replace m.value
+            "($num)"
+        }
+        out = koPrefixRomanRegex.replace(out) { m ->
+            val num = asciiRomanMap[m.groupValues[3].uppercase()] ?: return@replace m.value
+            "${m.groupValues[1]}${m.groupValues[2]}$num"
+        }
+        out = enPrefixRomanRegex.replace(out) { m ->
+            val num = asciiRomanMap[m.groupValues[2].uppercase()] ?: return@replace m.value
+            "${m.groupValues[1]} $num"
+        }
+        return out
+    }
+
     fun processForSpeech(
         text: String,
         config: SmartFilterConfig,
         language: SpeechLanguage = detectLanguage(text)
     ): String {
-        var result = text
+        var result = normalizeRomanNumerals(text)
 
         if (config.stripHanjaInParentheses) {
             result = pureHanjaParenRegex.replace(result, "")
