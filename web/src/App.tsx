@@ -380,26 +380,43 @@ export default function App() {
               {sidebarTab === 'TOC' ? (
                 activeDoc.toc.length > 0 ? (
                   <ul className="space-y-1">
-                    {activeDoc.toc.map((entry, idx) => {
-                      const active = currentSegment?.paragraphIndex === entry.paragraphIndex;
-                      return (
-                        <li key={idx}>
-                          <button
-                            type="button"
-                            onClick={() => jumpToParagraph(entry.paragraphIndex)}
-                            className="w-full rounded-lg px-2.5 py-2 text-left text-xs font-medium transition hover:opacity-85"
-                            style={{
-                              paddingLeft: `${10 + Math.max(0, entry.level - 1) * 12}px`,
-                              background: active ? 'var(--footnote-bg)' : 'transparent',
-                              color: active ? 'var(--accent)' : 'var(--ink)',
-                              fontWeight: active ? 700 : 500,
-                            }}
-                          >
-                            {entry.title}
-                          </button>
-                        </li>
-                      );
-                    })}
+                    {(() => {
+                      const curPara = currentSegment?.paragraphIndex ?? -1;
+                      let activeTocIdx = -1;
+                      for (let i = 0; i < activeDoc.toc.length; i++) {
+                        if (activeDoc.toc[i].paragraphIndex <= curPara) activeTocIdx = i;
+                        else break;
+                      }
+                      return activeDoc.toc.map((entry, idx) => {
+                        const active = idx === activeTocIdx;
+                        return (
+                          <li key={idx}>
+                            <button
+                              type="button"
+                              onClick={() => jumpToParagraph(entry.paragraphIndex)}
+                              className="flex w-full items-center justify-between gap-2 rounded-lg border-l-2 px-2.5 py-2 text-left text-xs transition hover:opacity-85"
+                              style={{
+                                paddingLeft: `${10 + Math.max(0, entry.level - 1) * 12}px`,
+                                borderLeftColor: active ? 'var(--accent)' : 'transparent',
+                                background: active ? 'var(--footnote-bg)' : 'transparent',
+                                color: active ? 'var(--accent)' : 'var(--ink)',
+                                fontWeight: active ? 700 : 500,
+                              }}
+                            >
+                              <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                              {active && (
+                                <span
+                                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold"
+                                  style={{ background: 'var(--accent)', color: '#fff' }}
+                                >
+                                  낭독 중
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      });
+                    })()}
                   </ul>
                 ) : (
                   <p className="p-3 text-xs" style={{ color: 'var(--muted)' }}>

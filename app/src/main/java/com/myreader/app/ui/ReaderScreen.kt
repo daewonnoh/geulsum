@@ -222,11 +222,18 @@ fun ReaderScreen(
                         modifier = Modifier.padding(16.dp)
                     )
                 } else {
+                    val activeTocIdx = document.toc.indexOfLast {
+                        it.paragraphIndex <= (currentSegment?.paragraphIndex ?: -1)
+                    }
                     LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
-                        itemsIndexed(document.toc) { _, entry ->
+                        itemsIndexed(document.toc) { idx, entry ->
+                            val isActiveToc = idx == activeTocIdx
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .background(
+                                        if (isActiveToc) palette.footnoteSurface else Color.Transparent
+                                    )
                                     .clickable {
                                         onJumpToParagraph(entry.paragraphIndex)
                                         scope.launch { drawerState.close() }
@@ -241,13 +248,25 @@ fun ReaderScreen(
                             ) {
                                 Text(
                                     text = entry.title,
-                                    color = palette.ink,
+                                    color = if (isActiveToc) palette.accent else palette.ink,
                                     fontSize = if (entry.level == 1) 14.sp else 13.sp,
-                                    fontWeight = if (entry.level == 1) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (isActiveToc || entry.level == 1) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+                                if (isActiveToc) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "낭독 중",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.onAccent,
+                                        modifier = Modifier
+                                            .background(palette.accent, RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
                                 entry.pageIndex?.let { p ->
                                     Spacer(Modifier.width(8.dp))
                                     Text(
