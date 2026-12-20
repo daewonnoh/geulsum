@@ -7,6 +7,7 @@ import {
   FilePlus2,
   FileText,
   Filter,
+  Home,
   Loader2,
   Moon,
   Pause,
@@ -183,8 +184,14 @@ export default function App() {
           >
             <Columns2 className="h-5 w-5" />
           </button>
-          <img src="./icon.png" alt="글숨" className="h-7 w-7 rounded-lg border" style={{ borderColor: 'var(--border)' }} />
-          <span className="shrink-0 text-sm font-extrabold tracking-tight">글숨 Web</span>
+          <a
+            href="../"
+            className="flex shrink-0 items-center gap-2 transition hover:opacity-80"
+            title="글숨 공식 홈페이지로 돌아가기"
+          >
+            <img src="./icon.png" alt="글숨" className="h-7 w-7 rounded-lg border" style={{ borderColor: 'var(--border)' }} />
+            <span className="shrink-0 text-sm font-extrabold tracking-tight" style={{ color: 'var(--ink)' }}>글숨 Web</span>
+          </a>
           <span className="hidden truncate border-l pl-2.5 text-sm font-medium md:inline" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
             {activeDoc.title}
           </span>
@@ -274,11 +281,12 @@ export default function App() {
 
           <a
             href="../"
-            className="hidden items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-80 sm:inline-flex"
+            className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition hover:opacity-80"
             style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--ink)' }}
+            title="글숨 공식 홈페이지로 돌아가기"
           >
-            <Smartphone className="h-3.5 w-3.5" />
-            Android 앱
+            <Home className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+            <span>글숨 홈</span>
           </a>
         </div>
       </header>
