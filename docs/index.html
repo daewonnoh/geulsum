@@ -1000,28 +1000,63 @@
     })();
 
     (async function loadLatestRelease() {
+      const CACHE_KEY = "geulsum_releases_cache_v1";
+      const CACHE_TTL_MS = 10 * 60 * 1000;
       const badge = document.getElementById("version-badge");
       const btn = document.getElementById("download-btn");
       const meta = document.getElementById("release-meta");
+
+      const applyData = (releases) => {
+        if (!Array.isArray(releases) || releases.length === 0) return;
+        const latest = releases[0];
+        const tag = latest.tag_name || "";
+        const apk = (latest.assets || []).find(a => a.name && a.name.toLowerCase().endsWith(".apk"));
+        const totalDownloads = releases.reduce((sum, r) => {
+          const apks = (r.assets || []).filter(a => a.name && a.name.toLowerCase().endsWith(".apk"));
+          return sum + apks.reduce((s, a) => s + (a.download_count || 0), 0);
+        }, 0);
+
+        if (tag && badge) {
+          badge.textContent = "최신 버전 " + tag + " · 웹 & Android";
+        }
+        if (apk && apk.browser_download_url && btn) {
+          btn.href = apk.browser_download_url;
+          btn.textContent = "Android " + tag + " APK";
+        }
+        if (meta) {
+          const base = [tag || "v0.9.24", "Android 8.0+"].filter(Boolean).join(" · ");
+          if (totalDownloads > 0) {
+            meta.innerHTML = base + ' · 누적 <strong style="color:var(--ink);font-variant-numeric:tabular-nums;">' +
+              totalDownloads.toLocaleString("ko-KR") + '</strong>회 다운로드';
+          } else {
+            meta.textContent = base;
+          }
+        }
+      };
+
       try {
-        const res = await fetch("https://api.github.com/repos/daewonnoh/geulsum/releases/latest", {
+        const cachedRaw = sessionStorage.getItem(CACHE_KEY);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (Date.now() - cached.ts < CACHE_TTL_MS) {
+            applyData(cached.data);
+            return;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const res = await fetch("https://api.github.com/repos/daewonnoh/geulsum/releases?per_page=100", {
           headers: { "Accept": "application/vnd.github+json" }
         });
         if (!res.ok) return;
-        const data = await res.json();
-        const tag = data.tag_name || "";
-        const apk = (data.assets || []).find(a => a.name && a.name.toLowerCase().endsWith(".apk"));
-        if (tag) {
-          badge.textContent = "최신 버전 " + tag + " · Android";
-        }
-        if (apk && apk.browser_download_url) {
-          btn.href = apk.browser_download_url;
-          btn.textContent = "글숨 " + tag + " APK 다운로드";
-          const mb = apk.size ? (apk.size / (1024 * 1024)).toFixed(1) + " MB" : "";
-          meta.textContent = [apk.name, mb, "Android 8.0 이상"].filter(Boolean).join(" · ");
-        }
+        const releases = await res.json();
+        try {
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: releases }));
+        } catch (_) {}
+        applyData(releases);
       } catch (_) {
-        // 네트워크 오류 시 기본 릴리스 링크 유지
+        // 네트워크 오류 시 기본 릴리스 링크 및 문구 유지
       }
     })();
   </script>
