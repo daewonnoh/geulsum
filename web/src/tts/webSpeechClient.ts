@@ -20,6 +20,9 @@ function scoreVoice(voice: SpeechSynthesisVoice, targetLang: SpeechLanguage, pre
   // Exact locale match bonus (e.g., ko-KR over ko, en-US over en-GB)
   if (lang === targetLang.toLowerCase()) score += 20;
 
+  // On Android Chrome, avoid auto-picking network voices that frequently fail
+  if (isAndroid && !voice.localService) return -1;
+
   // On Android Chrome, local built-in voices are far less prone to synthesis-failed
   if ((isAndroid || preferLocal) && voice.localService) score += 15;
 
@@ -186,7 +189,7 @@ class WebSpeechTtsClient {
     const mySession = this.sessionId;
     const chunks = splitLongText(text, 180);
 
-    const speakChunkAt = async (chunkIdx: number, attempt: number) => {
+    const speakChunkAt = (chunkIdx: number, attempt: number) => {
       if (this.sessionId !== mySession) return;
       const chunkText = chunks[chunkIdx];
       if (!chunkText) {
@@ -194,8 +197,8 @@ class WebSpeechTtsClient {
         return;
       }
 
-      const voices = await this.ensureVoicesLoaded(550);
-      if (this.sessionId !== mySession) return;
+      // Synchronous voice lookup preserves Chrome mobile user-gesture activation
+      const voices = window.speechSynthesis.getVoices();
 
       const utterance = new SpeechSynthesisUtterance(chunkText);
       const targetLang: SpeechLanguage = settings.autoSwitchLanguage ? language : 'ko-KR';
@@ -203,22 +206,28 @@ class WebSpeechTtsClient {
       utterance.rate = Math.max(0.5, Math.min(2.5, settings.speechRate));
       utterance.volume = Math.max(0, Math.min(1, settings.volume));
       utterance.pitch =
-        attempt === 0 && isFootnote && settings.distinctFootnoteTone
+        !isAndroid && attempt === 0 && isFootnote && settings.distinctFootnoteTone
           ? Math.max(0.6, Math.min(1.5, settings.pitch * 0.92))
           : 1.0;
 
       if (attempt === 0) {
-        const voice = this.pickVoice(voices, language, settings, false);
-        if (voice) {
-          utterance.voice = voice;
-          utterance.lang = voice.lang || targetLang;
+        const preferredName = targetLang === 'en-US' ? settings.englishVoiceName : settings.koreanVoiceName;
+        // On Android Chrome, leave voice unset by default so the OS uses its reliable native TTS
+        if (!isAndroid || preferredName) {
+          const voice = this.pickVoice(voices, language, settings, isAndroid);
+          if (voice) {
+            utterance.voice = voice;
+            utterance.lang = voice.lang || targetLang;
+          }
         }
       } else if (attempt === 1) {
-        // Fallback: prefer local built-in voice with neutral pitch
-        const localVoice = this.pickVoice(voices, language, settings, true);
-        if (localVoice && localVoice.localService) {
-          utterance.voice = localVoice;
-          utterance.lang = localVoice.lang || targetLang;
+        // Fallback: prefer local built-in voice with neutral pitch, or leave unset on Android
+        if (!isAndroid) {
+          const localVoice = this.pickVoice(voices, language, settings, true);
+          if (localVoice && localVoice.localService) {
+            utterance.voice = localVoice;
+            utterance.lang = localVoice.lang || targetLang;
+          }
         }
       }
       // attempt === 2: leave voice unset (system default) with lang ko-KR
@@ -227,7 +236,7 @@ class WebSpeechTtsClient {
         if (this.sessionId !== mySession) return;
         this.currentUtterance = null;
         if (chunkIdx + 1 < chunks.length) {
-          void speakChunkAt(chunkIdx + 1, 0);
+          speakChunkAt(chunkIdx + 1, 0);
         } else {
           onEnd();
         }
@@ -242,13 +251,14 @@ class WebSpeechTtsClient {
         if (attempt < 2) {
           this.startTimer = setTimeout(() => {
             this.startTimer = null;
-            void speakChunkAt(chunkIdx, attempt + 1);
+            speakChunkAt(chunkIdx, attempt + 1);
           }, 120);
           return;
         }
 
+        const code = e.error ? ` (${e.error})` : '';
         onError(
-          '브라우저 기본 음성 합성에 실패했습니다. 설정에서 다른 성우를 선택하거나 Supertonic 3·2(오프라인)를 이용해 주세요.',
+          `브라우저 기본 음성 합성에 실패했습니다${code}. 설정에서 다른 성우를 선택하거나 Supertonic 3·2(오프라인)를 이용해 주세요.`,
         );
       };
 
@@ -263,10 +273,10 @@ class WebSpeechTtsClient {
     if (delayMs > 0) {
       this.startTimer = setTimeout(() => {
         this.startTimer = null;
-        void speakChunkAt(0, 0);
+        speakChunkAt(0, 0);
       }, delayMs);
     } else {
-      void speakChunkAt(0, 0);
+      speakChunkAt(0, 0);
     }
   }
 }

@@ -239,6 +239,74 @@ export class SupertonicModelStore {
     }
   }
 
+  async importFromFiles(
+    files: FileList | File[],
+    onProgress: (status: SupertonicModelStatus) => void,
+  ): Promise<void> {
+    if (!isOpfsSupported()) {
+      throw new Error('이 브라우저는 OPFS 오프라인 저장소를 지원하지 않습니다.');
+    }
+
+    const byName = new Map<string, File>();
+    for (const file of Array.from(files)) {
+      byName.set(file.name, file);
+    }
+
+    const matched: Array<{ rel: string; file: File }> = [];
+    for (const rel of REQUIRED_MODEL_FILES) {
+      const base = rel.split('/').pop()!;
+      const file = byName.get(base);
+      if (file && file.size > 64) {
+        matched.push({ rel, file });
+      }
+    }
+
+    if (matched.length === 0) {
+      throw new Error('Supertonic 모델 파일(.onnx, .json)을 찾을 수 없습니다.');
+    }
+
+    try {
+      await navigator.storage.persist?.();
+    } catch {
+      // ignore if browser denies
+    }
+
+    let copiedBytes = 0;
+    for (let i = 0; i < matched.length; i++) {
+      const { rel, file } = matched[i];
+      onProgress({
+        isInstalled: false,
+        isDownloading: true,
+        progress: Math.min(0.99, (i + 0.5) / matched.length),
+        statusText: `파일 가져오는 중 (${i + 1}/${matched.length}): ${file.name}`,
+        installedSizeMb: Math.round(copiedBytes / (1024 * 1024)),
+        errorMessage: null,
+      });
+
+      const handle = await this.getFileHandle(rel, true);
+      const writable = await handle.createWritable();
+      try {
+        await writable.write(file);
+        await writable.close();
+        copiedBytes += file.size;
+      } catch (err) {
+        await writable.abort().catch(() => {});
+        throw err;
+      }
+    }
+
+    const finalStatus = await this.checkStatus();
+    if (!finalStatus.isInstalled) {
+      const missingCount = REQUIRED_MODEL_FILES.length - matched.length;
+      onProgress({
+        ...finalStatus,
+        errorMessage: `일부 파일만 가져왔습니다 (${matched.length}/${REQUIRED_MODEL_FILES.length}개). 누락된 ${missingCount}개 파일을 추가로 선택하거나 다운로드를 눌러 주세요.`,
+      });
+      return;
+    }
+    onProgress(finalStatus);
+  }
+
   async deleteAll(): Promise<SupertonicModelStatus> {
     if (isOpfsSupported()) {
       try {

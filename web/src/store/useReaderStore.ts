@@ -117,6 +117,7 @@ interface ReaderState {
   updateTtsSettings: (patch: Partial<TtsSettings>) => void;
   refreshSupertonicStatus: () => Promise<void>;
   downloadSupertonicModel: () => Promise<void>;
+  importSupertonicFiles: (files: FileList) => Promise<void>;
   cancelSupertonicDownload: () => void;
   deleteSupertonicModel: () => Promise<void>;
   clearError: () => void;
@@ -749,6 +750,24 @@ export const useReaderStore = create<ReaderState>((set, get) => {
           supertonicStatus: {
             ...cur,
             errorMessage: e instanceof Error ? e.message : '다운로드 중 오류가 발생했습니다.',
+          },
+        });
+      }
+    },
+
+    importSupertonicFiles: async (files: FileList) => {
+      const isV2 = get().ttsSettings.engineId === 'supertonic-2';
+      const store = isV2 ? supertonic2ModelStore : supertonicModelStore;
+      try {
+        await store.importFromFiles(files, (status) => {
+          set({ supertonicStatus: status });
+        });
+      } catch (e) {
+        const cur = await store.checkStatus();
+        set({
+          supertonicStatus: {
+            ...cur,
+            errorMessage: e instanceof Error ? e.message : '파일 가져오기 중 오류가 발생했습니다.',
           },
         });
       }

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Download, Loader2, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, FolderOpen, Loader2, Trash2, X } from 'lucide-react';
 import { useReaderStore } from '../store/useReaderStore';
 import {
   FOOTNOTE_MODE_LABELS,
@@ -28,9 +28,13 @@ export const SettingsModal: React.FC = () => {
     updateTtsSettings,
     refreshSupertonicStatus,
     downloadSupertonicModel,
+    importSupertonicFiles,
     cancelSupertonicDownload,
     deleteSupertonicModel,
   } = useReaderStore();
+
+  const modelFileInputRef = useRef<HTMLInputElement | null>(null);
+  const isAndroidBrowser = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
 
   const [voices, setVoices] = useState<WebVoiceOption[]>([]);
   const [rulePattern, setRulePattern] = useState('');
@@ -181,16 +185,49 @@ export const SettingsModal: React.FC = () => {
                     <Trash2 className="h-3.5 w-3.5" /> 삭제
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => void downloadSupertonicModel()}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white"
-                    style={{ background: 'var(--accent)' }}
-                  >
-                    <Download className="h-3.5 w-3.5" /> 다운로드
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <input
+                      ref={modelFileInputRef}
+                      type="file"
+                      multiple
+                      accept=".onnx,.json"
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files.length > 0) {
+                          void importSupertonicFiles(e.target.files);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => modelFileInputRef.current?.click()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                      title="기기에 저장된 모델 파일(.onnx, .json) 16개를 선택해 재다운로드 없이 등록합니다."
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" /> 파일 가져오기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void downloadSupertonicModel()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white"
+                      style={{ background: 'var(--accent)' }}
+                    >
+                      <Download className="h-3.5 w-3.5" /> 다운로드
+                    </button>
+                  </div>
                 )}
               </div>
+
+              {isAndroidBrowser && !supertonicStatus.isInstalled && (
+                <div
+                  className="rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed"
+                  style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--muted)' }}
+                >
+                  안내: Android 보안 정책상 앱 내부 모델은 브라우저와 자동 공유되지 않습니다. 이미 글숨 Android 앱을 설치하셨다면 앱에서 바로 Supertonic 3를 사용하시는 것이 저장 공간(약 380MB)을 아낄 수 있습니다.
+                </div>
+              )}
 
               {supertonicStatus.isDownloading && (
                 <div className="space-y-1">
