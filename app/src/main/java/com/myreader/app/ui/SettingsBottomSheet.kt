@@ -115,9 +115,11 @@ fun SettingsBottomSheet(
     onDownloadSupertonic: () -> Unit,
     onCancelSupertonicDownload: () -> Unit,
     onDeleteSupertonic: () -> Unit,
+    onExportSupertonic: () -> Unit,
     onDownloadSupertonic2: () -> Unit,
     onCancelSupertonic2Download: () -> Unit,
-    onDeleteSupertonic2: () -> Unit
+    onDeleteSupertonic2: () -> Unit,
+    onExportSupertonic2: () -> Unit
 ) {
     val palette = LocalReaderPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -238,9 +240,11 @@ fun SettingsBottomSheet(
                     onDownloadSupertonic = onDownloadSupertonic,
                     onCancelSupertonicDownload = onCancelSupertonicDownload,
                     onDeleteSupertonic = onDeleteSupertonic,
+                    onExportSupertonic = onExportSupertonic,
                     onDownloadSupertonic2 = onDownloadSupertonic2,
                     onCancelSupertonic2Download = onCancelSupertonic2Download,
-                    onDeleteSupertonic2 = onDeleteSupertonic2
+                    onDeleteSupertonic2 = onDeleteSupertonic2,
+                    onExportSupertonic2 = onExportSupertonic2
                 )
                 else -> SmartFilterTab(
                     filterConfig = filterConfig,
@@ -599,9 +603,11 @@ private fun VoiceAndEngineTab(
     onDownloadSupertonic: () -> Unit,
     onCancelSupertonicDownload: () -> Unit,
     onDeleteSupertonic: () -> Unit,
+    onExportSupertonic: () -> Unit,
     onDownloadSupertonic2: () -> Unit,
     onCancelSupertonic2Download: () -> Unit,
-    onDeleteSupertonic2: () -> Unit
+    onDeleteSupertonic2: () -> Unit,
+    onExportSupertonic2: () -> Unit
 ) {
     val palette = LocalReaderPalette.current
     var showEnginePickerDialog by remember { mutableStateOf(false) }
@@ -1245,8 +1251,9 @@ private fun VoiceAndEngineTab(
                     }
                 },
                 dismissButton = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (supertonic2ModelState.isInstalled && !supertonic2ModelState.isDownloading) {
+                            TextButton(onClick = onExportSupertonic2) { Text("Download로 내보내기") }
                             TextButton(onClick = onDeleteSupertonic2) { Text("모델 삭제", color = Color(0xFFDC2626)) }
                         }
                         TextButton(onClick = { setupDialogEngine = null }) { Text("닫기") }
@@ -1311,6 +1318,7 @@ private fun VoiceAndEngineTab(
                 dismissButton = {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (supertonicModelState.isInstalled && !supertonicModelState.isDownloading) {
+                            TextButton(onClick = onExportSupertonic) { Text("Download로 내보내기") }
                             TextButton(onClick = onDeleteSupertonic) { Text("모델 삭제", color = Color(0xFFDC2626)) }
                         }
                         TextButton(onClick = { setupDialogEngine = null }) { Text("닫기") }

@@ -225,7 +225,7 @@ export const SettingsModal: React.FC = () => {
                   className="rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed"
                   style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--muted)' }}
                 >
-                  안내: Android 보안 정책상 앱 내부 모델은 브라우저와 자동 공유되지 않습니다. 이미 글숨 Android 앱을 설치하셨다면 앱에서 바로 Supertonic 3를 사용하시는 것이 저장 공간(약 380MB)을 아낄 수 있습니다.
+                  안내: Android 앱 내부 모델은 보안상 브라우저에 보이지 않습니다. 웹에서 가져오려면 먼저 글숨 앱 설정의 <b>「Download로 내보내기」</b>를 누른 뒤, 위 <b>「파일 가져오기」</b>에서 <code>Download/Geulsum/{ttsSettings.engineId === 'supertonic-2' ? 'supertonic_v2' : 'supertonic_v3'}</code> 폴더의 파일 16개를 선택해 주세요.
                 </div>
               )}
 

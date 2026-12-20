@@ -194,9 +194,11 @@ class MainActivity : ComponentActivity() {
                         onDownloadSupertonic = vm::downloadSupertonicModels,
                         onCancelSupertonicDownload = vm::cancelSupertonicDownload,
                         onDeleteSupertonic = vm::deleteSupertonicModels,
+                        onExportSupertonic = vm::exportSupertonicModels,
                         onDownloadSupertonic2 = vm::downloadSupertonic2Models,
                         onCancelSupertonic2Download = vm::cancelSupertonic2Download,
-                        onDeleteSupertonic2 = vm::deleteSupertonic2Models
+                        onDeleteSupertonic2 = vm::deleteSupertonic2Models,
+                        onExportSupertonic2 = vm::exportSupertonic2Models
                     )
                 }
 

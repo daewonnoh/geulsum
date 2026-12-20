@@ -1,5 +1,10 @@
 package com.myreader.app.tts
 
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -193,6 +198,81 @@ class SupertonicModelManager(
         } catch (e: Throwable) {
             _state.value = computeCurrentState().copy(
                 errorMessage = e.message ?: "모델 다운로드 중 오류가 발생했습니다."
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun exportModelsToDownloads(context: Context): Result<String> = withContext(Dispatchers.IO) {
+        if (!isModelReady()) {
+            return@withContext Result.failure(IllegalStateException("먼저 모델을 다운로드해 주세요."))
+        }
+        val relFolder = "Download/Geulsum/${variant.dirName}"
+        _state.update {
+            it.copy(
+                isDownloading = true,
+                progress = 0f,
+                statusText = "$relFolder 폴더로 내보내는 중...",
+                errorMessage = null
+            )
+        }
+        try {
+            val resolver = context.contentResolver
+            for ((idx, relPath) in REQUIRED_FILES.withIndex()) {
+                val src = File(modelRootDir, relPath)
+                if (!src.exists()) continue
+                val fileName = src.name
+                val mime = if (fileName.endsWith(".json")) "application/json" else "application/octet-stream"
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                        put(MediaStore.Downloads.MIME_TYPE, mime)
+                        put(MediaStore.Downloads.RELATIVE_PATH, relFolder)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    // Delete existing entry with same name in this folder to avoid duplicate (1) suffixes
+                    runCatching {
+                        resolver.delete(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?",
+                            arrayOf(fileName, "$relFolder/")
+                        )
+                    }
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("파일을 생성할 수 없습니다: $fileName")
+                    resolver.openOutputStream(uri)?.use { out ->
+                        src.inputStream().use { input -> input.copyTo(out) }
+                    } ?: throw IllegalStateException("파일 쓰기 스트림을 열 수 없습니다: $fileName")
+                    val doneValues = ContentValues().apply {
+                        put(MediaStore.Downloads.IS_PENDING, 0)
+                    }
+                    resolver.update(uri, doneValues, null, null)
+                } else {
+                    @Suppress("DEPRECATION")
+                    val destDir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "Geulsum/${variant.dirName}"
+                    )
+                    destDir.mkdirs()
+                    src.copyTo(File(destDir, fileName), overwrite = true)
+                }
+
+                val pct = (idx + 1).toFloat() / REQUIRED_FILES.size.toFloat()
+                _state.update {
+                    it.copy(
+                        progress = pct,
+                        statusText = "내보내는 중 (${idx + 1}/${REQUIRED_FILES.size}): $fileName"
+                    )
+                }
+            }
+            _state.value = computeCurrentState().copy(
+                statusText = "내보내기 완료: $relFolder (16개 파일)"
+            )
+            Result.success(relFolder)
+        } catch (e: Throwable) {
+            _state.value = computeCurrentState().copy(
+                errorMessage = "내보내기 실패: ${e.message ?: "알 수 없는 오류"}"
             )
             Result.failure(e)
         }

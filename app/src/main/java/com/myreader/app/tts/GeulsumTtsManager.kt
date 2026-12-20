@@ -557,6 +557,12 @@ class GeulsumTtsManager(
         }
     }
 
+    fun exportSupertonicModels() {
+        edgeScope.launch {
+            supertonicModelManager.exportModelsToDownloads(context)
+        }
+    }
+
     fun startSupertonic2Download() {
         supertonic2DownloadJob?.cancel()
         supertonic2DownloadJob = edgeScope.launch {
@@ -576,6 +582,12 @@ class GeulsumTtsManager(
         supertonic2Client.release()
         edgeScope.launch {
             supertonic2ModelManager.deleteAllModels()
+        }
+    }
+
+    fun exportSupertonic2Models() {
+        edgeScope.launch {
+            supertonic2ModelManager.exportModelsToDownloads(context)
         }
     }
 

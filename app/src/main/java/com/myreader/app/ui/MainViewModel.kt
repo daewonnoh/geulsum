@@ -130,10 +130,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun downloadSupertonicModels() = ttsManager.startSupertonicDownload()
     fun cancelSupertonicDownload() = ttsManager.cancelSupertonicDownload()
     fun deleteSupertonicModels() = ttsManager.deleteSupertonicModels()
+    fun exportSupertonicModels() = ttsManager.exportSupertonicModels()
 
     fun downloadSupertonic2Models() = ttsManager.startSupertonic2Download()
     fun cancelSupertonic2Download() = ttsManager.cancelSupertonic2Download()
     fun deleteSupertonic2Models() = ttsManager.deleteSupertonic2Models()
+    fun exportSupertonic2Models() = ttsManager.exportSupertonic2Models()
 
     val hasSeenOnboarding: StateFlow<Boolean> = settingsRepository.hasSeenOnboarding
     fun completeOnboarding() = settingsRepository.setHasSeenOnboarding(true)
