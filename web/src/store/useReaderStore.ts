@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import type {
+  AnnotationItem,
   FootnoteMode,
+  HighlightColor,
   ParsedDocument,
   ReaderThemeMode,
   ReaderViewMode,
@@ -19,6 +21,17 @@ import { supertonicClient, supertonic2Client } from '../tts/supertonicClient';
 import { cloudByokClient } from '../tts/cloudByokClient';
 import { supertonicModelStore, supertonic2ModelStore, type SupertonicModelStatus } from '../tts/supertonicModelStore';
 import { detectLanguage, processForSpeech } from '../core/smartFilter';
+import { buildAnnotationsMarkdown, downloadMarkdownFile } from '../core/markdownExport';
+import {
+  deleteAnnotationFromDb,
+  deleteDocumentFromDb,
+  loadAllDocumentsFromDb,
+  loadAnnotationsForDoc,
+  loadReadingPosition,
+  saveAnnotationToDb,
+  saveDocumentToDb,
+  saveReadingPosition,
+} from '../storage/libraryDb';
 
 const SETTINGS_STORAGE_KEY = 'geulsum_web_tts_settings_v1';
 
@@ -44,6 +57,7 @@ interface ReaderState {
   documents: ParsedDocument[];
   activeDocId: string;
   segments: SpeechSegment[];
+  annotations: AnnotationItem[];
   currentIndex: number;
   isPlaying: boolean;
   isSynthesizing: boolean;
@@ -65,8 +79,13 @@ interface ReaderState {
   supertonicStatus: SupertonicModelStatus;
 
   // Actions
+  hydrateFromDb: () => Promise<void>;
   loadFile: (file: File) => Promise<void>;
   selectDocument: (docId: string) => void;
+  deleteDocument: (docId: string) => void;
+  addAnnotation: (color: HighlightColor, noteText?: string) => void;
+  deleteAnnotation: (id: string) => void;
+  exportAnnotationsMarkdown: () => void;
   setViewMode: (mode: ReaderViewMode) => void;
   setThemeMode: (mode: ReaderThemeMode) => void;
   setFontSizePx: (size: number) => void;
@@ -300,6 +319,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     documents: [initialSample],
     activeDocId: initialSample.id,
     segments: initialQueue,
+    annotations: [],
     currentIndex: 0,
     isPlaying: false,
     isSynthesizing: false,
@@ -327,11 +347,36 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       errorMessage: null,
     },
 
+    hydrateFromDb: async () => {
+      const savedDocs = await loadAllDocumentsFromDb();
+      const allDocs = savedDocs.length > 0 ? [...savedDocs, initialSample] : [initialSample];
+      const activeId = allDocs[0].id;
+      const [pos, annots] = await Promise.all([
+        loadReadingPosition(activeId),
+        loadAnnotationsForDoc(activeId),
+      ]);
+      const state = get();
+      const { nextQueue } = rebuildQueue(
+        allDocs[0],
+        state.ttsSettings.footnoteMode,
+        state.filterConfig,
+        state.ttsSettings.announceFootnoteCue,
+      );
+      set({
+        documents: allDocs,
+        activeDocId: activeId,
+        segments: nextQueue,
+        annotations: annots,
+        currentIndex: Math.min(pos, Math.max(0, nextQueue.length - 1)),
+      });
+    },
+
     loadFile: async (file: File) => {
       stopAllAudio();
       set({ isLoadingFile: true, errorMessage: null, isPlaying: false, isSynthesizing: false, statusMessage: '문서를 분석하고 있습니다...' });
       try {
         const doc = await parseDocumentFile(file);
+        void saveDocumentToDb(doc);
         const state = get();
         const { nextQueue } = rebuildQueue(
           doc,
@@ -343,6 +388,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
           documents: [doc, ...state.documents],
           activeDocId: doc.id,
           segments: nextQueue,
+          annotations: [],
           currentIndex: 0,
           isLoadingFile: false,
           viewMode: doc.format === 'PDF' ? 'SPLIT' : 'REFLOW',
@@ -370,12 +416,70 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       set({
         activeDocId: doc.id,
         segments: nextQueue,
+        annotations: [],
         currentIndex: 0,
         isPlaying: false,
         isSynthesizing: false,
         viewMode: doc.format === 'PDF' ? state.viewMode : 'REFLOW',
         statusMessage: null,
       });
+      void Promise.all([loadReadingPosition(doc.id), loadAnnotationsForDoc(doc.id)]).then(([pos, annots]) => {
+        if (get().activeDocId !== doc.id) return;
+        set({
+          currentIndex: Math.min(pos, Math.max(0, nextQueue.length - 1)),
+          annotations: annots,
+        });
+      });
+    },
+
+    deleteDocument: (docId) => {
+      if (docId === initialSample.id) return;
+      void deleteDocumentFromDb(docId);
+      const state = get();
+      const remaining = state.documents.filter((d) => d.id !== docId);
+      const nextActive = remaining.find((d) => d.id === state.activeDocId) ?? remaining[0] ?? initialSample;
+      set({ documents: remaining.length > 0 ? remaining : [initialSample] });
+      if (state.activeDocId === docId) {
+        get().selectDocument(nextActive.id);
+      }
+    },
+
+    addAnnotation: (color, noteText) => {
+      const state = get();
+      const seg = state.segments[state.currentIndex];
+      if (!seg) return;
+      const item: AnnotationItem = {
+        id: `ann_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        documentId: state.activeDocId,
+        paragraphIndex: seg.paragraphIndex,
+        segmentIndex: state.currentIndex,
+        quoteText: seg.displayText,
+        color,
+        noteText: noteText?.trim() || undefined,
+        createdAtEpochMs: Date.now(),
+      };
+      void saveAnnotationToDb(item);
+      set({
+        annotations: [...state.annotations, item],
+        statusMessage: '형광펜·메모가 저장되었습니다.',
+      });
+    },
+
+    deleteAnnotation: (id) => {
+      void deleteAnnotationFromDb(id);
+      set({ annotations: get().annotations.filter((a) => a.id !== id) });
+    },
+
+    exportAnnotationsMarkdown: () => {
+      const state = get();
+      const doc = getActiveDoc(state.documents, state.activeDocId);
+      if (state.annotations.length === 0) {
+        set({ statusMessage: '내보낼 형광펜·메모가 없습니다.' });
+        return;
+      }
+      const md = buildAnnotationsMarkdown(doc, state.annotations);
+      downloadMarkdownFile(`${doc.title}_notes.md`, md);
+      set({ statusMessage: 'Markdown 노트를 다운로드했습니다.' });
     },
 
     setViewMode: (viewMode) => set({ viewMode }),
@@ -425,6 +529,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     playAt: (index) => {
       const state = get();
       if (index < 0 || index >= state.segments.length) return;
+      void saveReadingPosition(state.activeDocId, index);
       set({ currentIndex: index, isPlaying: true, errorMessage: null, statusMessage: null });
       void speakCurrent();
     },

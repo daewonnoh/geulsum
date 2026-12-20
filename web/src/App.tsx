@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Download,
   FilePlus2,
   FileText,
   Filter,
@@ -15,9 +16,9 @@ import {
   Settings,
   SkipBack,
   SkipForward,
-  Smartphone,
   Sun,
   Timer,
+  Trash2,
   Volume2,
   X,
 } from 'lucide-react';
@@ -25,7 +26,10 @@ import { useReaderStore } from './store/useReaderStore';
 import { webSpeechClient } from './tts/webSpeechClient';
 import {
   FOOTNOTE_MODE_LABELS,
+  HIGHLIGHT_HEX,
+  HIGHLIGHT_LABELS,
   type FootnoteMode,
+  type HighlightColor,
   type ReaderThemeMode,
   type ReaderViewMode,
   type SleepTimerMode,
@@ -50,6 +54,7 @@ export default function App() {
     documents,
     activeDocId,
     segments,
+    annotations,
     currentIndex,
     isPlaying,
     isSynthesizing,
@@ -65,8 +70,13 @@ export default function App() {
     filterConfig,
     ttsSettings,
     sleepTimerMode,
+    hydrateFromDb,
     loadFile,
     selectDocument,
+    deleteDocument,
+    addAnnotation,
+    deleteAnnotation,
+    exportAnnotationsMarkdown,
     setViewMode,
     setThemeMode,
     setFontSizePx,
@@ -93,6 +103,7 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeSegRef = useRef<HTMLSpanElement | null>(null);
   const [isDragging, setIsDragging] = React.useState(false);
+  const [noteInput, setNoteInput] = React.useState('');
 
   const activeDoc = useMemo(
     () => documents.find((d) => d.id === activeDocId) ?? documents[0],
@@ -106,7 +117,8 @@ export default function App() {
 
   useEffect(() => {
     webSpeechClient.warmup();
-  }, []);
+    void hydrateFromDb();
+  }, [hydrateFromDb]);
 
   useEffect(() => {
     activeSegRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -327,8 +339,8 @@ export default function App() {
             className="flex w-64 shrink-0 flex-col border-r"
             style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
           >
-            <div className="grid grid-cols-2 border-b text-xs font-bold" style={{ borderColor: 'var(--border)' }}>
-              {(['TOC', 'LIBRARY'] as const).map((t) => {
+            <div className="grid grid-cols-3 border-b text-xs font-bold" style={{ borderColor: 'var(--border)' }}>
+              {(['TOC', 'LIBRARY', 'NOTES'] as const).map((t) => {
                 const active = sidebarTab === t;
                 return (
                   <button
@@ -341,7 +353,7 @@ export default function App() {
                       color: active ? 'var(--accent)' : 'var(--muted)',
                     }}
                   >
-                    {t === 'TOC' ? '목차' : '서재'}
+                    {t === 'TOC' ? '목차' : t === 'LIBRARY' ? '서재' : `메모${annotations.length > 0 ? ` (${annotations.length})` : ''}`}
                   </button>
                 );
               })}
@@ -377,16 +389,16 @@ export default function App() {
                     감지된 목차 항목이 없습니다.
                   </p>
                 )
-              ) : (
+              ) : sidebarTab === 'LIBRARY' ? (
                 <ul className="space-y-2">
                   {documents.map((doc) => {
                     const active = doc.id === activeDoc.id;
                     return (
-                      <li key={doc.id}>
+                      <li key={doc.id} className="group relative">
                         <button
                           type="button"
                           onClick={() => selectDocument(doc.id)}
-                          className="w-full rounded-xl border p-2.5 text-left transition"
+                          className="w-full rounded-xl border p-2.5 pr-8 text-left transition"
                           style={{
                             borderColor: active ? 'var(--accent)' : 'var(--border)',
                             background: active ? 'var(--footnote-bg)' : 'var(--bg)',
@@ -398,10 +410,79 @@ export default function App() {
                           </div>
                           <div className="mt-1 line-clamp-2 text-xs font-semibold">{doc.title}</div>
                         </button>
+                        {doc.format !== 'SAMPLE' && (
+                          <button
+                            type="button"
+                            onClick={() => deleteDocument(doc.id)}
+                            className="absolute right-2 top-2.5 rounded p-1 text-red-500 opacity-60 transition hover:opacity-100"
+                            title="서재에서 삭제"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </li>
                     );
                   })}
                 </ul>
+              ) : (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={exportAnnotationsMarkdown}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition hover:opacity-85"
+                    style={{ borderColor: 'var(--accent)', color: 'var(--accent)', background: 'var(--footnote-bg)' }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Markdown(.md) 내보내기
+                  </button>
+                  {annotations.length === 0 ? (
+                    <p className="p-2 text-center text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                      저장된 형광펜·메모가 없습니다.<br />
+                      본문 상단의 색상 버튼으로 현재 문장을 기록해 보세요.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {annotations.map((ann) => (
+                        <li
+                          key={ann.id}
+                          className="rounded-xl border p-2.5 text-xs"
+                          style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+                        >
+                          <div className="mb-1 flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1.5 font-bold">
+                              <span
+                                className="inline-block h-2.5 w-2.5 rounded-full"
+                                style={{ background: HIGHLIGHT_HEX[ann.color] }}
+                              />
+                              {HIGHLIGHT_LABELS[ann.color]} · 문단 {ann.paragraphIndex + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => deleteAnnotation(ann.id)}
+                              className="text-red-500 hover:opacity-80"
+                              title="삭제"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => playAt(ann.segmentIndex)}
+                            className="line-clamp-3 text-left leading-relaxed hover:underline"
+                            style={{ color: 'var(--ink)' }}
+                          >
+                            {ann.quoteText}
+                          </button>
+                          {ann.noteText && (
+                            <p className="mt-1.5 rounded-lg px-2 py-1 text-[11px]" style={{ background: 'var(--surface)', color: 'var(--muted)' }}>
+                              {ann.noteText}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
             </div>
 
@@ -451,28 +532,54 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="mb-3 flex items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setFontSizePx(fontSizePx - 1)}
-                    className="rounded-lg border px-2 py-1 text-xs font-bold hover:opacity-80"
-                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
-                    title="글자 작게"
-                  >
-                    A-
-                  </button>
-                  <span className="min-w-[38px] text-center text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
-                    {fontSizePx}px
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setFontSizePx(fontSizePx + 1)}
-                    className="rounded-lg border px-2 py-1 text-xs font-bold hover:opacity-80"
-                    style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
-                    title="글자 크게"
-                  >
-                    A+
-                  </button>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {(['YELLOW', 'GREEN', 'BLUE', 'PINK'] as HighlightColor[]).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => {
+                          addAnnotation(c, noteInput);
+                          setNoteInput('');
+                        }}
+                        className="h-6 w-6 rounded-full border border-black/15 transition hover:scale-110"
+                        style={{ background: HIGHLIGHT_HEX[c] }}
+                        title={`현재 문장에 ${HIGHLIGHT_LABELS[c]} 형광펜 추가`}
+                        aria-label={`${HIGHLIGHT_LABELS[c]} 형광펜`}
+                      />
+                    ))}
+                    <input
+                      type="text"
+                      value={noteInput}
+                      onChange={(e) => setNoteInput(e.target.value)}
+                      placeholder="현재 문장 메모 (선택)"
+                      className="ml-1 w-36 rounded-lg border px-2 py-1 text-[11px] sm:w-44"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setFontSizePx(fontSizePx - 1)}
+                      className="rounded-lg border px-2 py-1 text-xs font-bold hover:opacity-80"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                      title="글자 작게"
+                    >
+                      A-
+                    </button>
+                    <span className="min-w-[38px] text-center text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                      {fontSizePx}px
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setFontSizePx(fontSizePx + 1)}
+                      className="rounded-lg border px-2 py-1 text-xs font-bold hover:opacity-80"
+                      style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--ink)' }}
+                      title="글자 크게"
+                    >
+                      A+
+                    </button>
+                  </div>
                 </div>
                 <article
                   className="space-y-5 rounded-2xl border p-7 shadow-sm sm:p-9"

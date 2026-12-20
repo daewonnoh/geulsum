@@ -82,6 +82,24 @@ export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
   PINK: '#F9A8D4',
 };
 
+export const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
+  YELLOW: '노랑',
+  GREEN: '초록',
+  BLUE: '파랑',
+  PINK: '분홍',
+};
+
+export interface AnnotationItem {
+  id: string;
+  documentId: string;
+  paragraphIndex: number;
+  segmentIndex: number;
+  quoteText: string;
+  color: HighlightColor;
+  noteText?: string;
+  createdAtEpochMs: number;
+}
+
 export interface TextRect {
   pageIndex: number;
   left: number;
