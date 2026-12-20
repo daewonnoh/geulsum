@@ -17,9 +17,9 @@ enum class FootnoteMode(val labelKo: String, val shortLabelKo: String) {
 }
 
 enum class ReaderThemeMode(val labelKo: String, val designLabelKo: String) {
-    LIGHT("라이트", "컨셉 A · Prism Glass"),
-    SEPIA("페이퍼", "컨셉 B · Indigo Paper"),
-    DARK("다크", "컨셉 C · Obsidian Prism")
+    LIGHT("라이트", "Prism Glass"),
+    SEPIA("페이퍼", "Indigo Paper"),
+    DARK("다크", "Obsidian Prism")
 }
 
 enum class ReaderViewMode(val labelKo: String) {

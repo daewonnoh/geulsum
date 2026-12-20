@@ -112,7 +112,7 @@ fun LibraryScreen(
                             color = palette.ink
                         )
                         Text(
-                            text = "논문을 소리내 읽습니다.",
+                            text = "논문과 책을 소리 내어 읽습니다.",
                             fontSize = 12.sp,
                             color = palette.mutedInk
                         )
@@ -426,7 +426,7 @@ private fun ContinueReadingHeroCard(
                 .padding(18.dp)
         ) {
             Text(
-                text = "계속 읽기 · 컨셉 B 에디토리얼",
+                text = "계속 읽기",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFFC7D2FE)
@@ -500,7 +500,7 @@ fun CreatorCreditCard(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "글숨 · 논문을 소리내 읽습니다.",
+                        text = "글숨 · 논문과 책을 소리 내어 읽습니다.",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.ink
