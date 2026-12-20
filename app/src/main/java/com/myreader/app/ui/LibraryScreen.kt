@@ -230,7 +230,7 @@ fun LibraryScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "팁 · EPUB 전자책이나 DOCX · HWPX 원고를 올리시면 PDF보다 원문·각주가 더욱 정확하게 인식됩니다.",
+                                text = "팁 · DOCX · HWPX · EPUB 전자책 파일을 올리면 PDF보다 원문·각주가 더욱 정확하게 인식됩니다.",
                                 fontSize = 12.sp,
                                 color = palette.ink,
                                 lineHeight = 17.sp,

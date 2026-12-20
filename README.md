@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/icon.png" alt="글숨 앱 아이콘" width="96" height="96" />
   <h1>글숨 (Geulsum)</h1>
-  <p><strong>논문을 소리내 읽습니다.</strong></p>
+  <p><strong>논문과 책을 소리 내어 읽습니다.</strong></p>
   <p>학술 논문(PDF · DOCX) 특화 무료 안드로이드 음성 리더</p>
 
   <p>
