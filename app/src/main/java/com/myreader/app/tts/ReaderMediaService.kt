@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -22,9 +23,11 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.MediaStyleNotificationHelper
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.myreader.app.MainActivity
+import com.myreader.app.R
 
 /**
  * TTS 재생 상태와 MediaSessionService 간의 경량 브릿지.
@@ -111,6 +114,7 @@ class ReaderMediaService : MediaSessionService() {
         ensureForegroundStarted()
 
         when (intent?.action) {
+            ACTION_PREVIOUS -> ReaderMediaBridge.onPrevious?.invoke()
             ACTION_TOGGLE_PLAY_PAUSE -> {
                 if (ReaderMediaBridge.isPlaying) {
                     ReaderMediaBridge.onPause?.invoke()
@@ -198,6 +202,14 @@ class ReaderMediaService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val prevIntent = Intent(this, ReaderMediaService::class.java).setAction(ACTION_PREVIOUS)
+        val prevPendingIntent = PendingIntent.getService(
+            this,
+            3,
+            prevIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val toggleIntent = Intent(this, ReaderMediaService::class.java).setAction(ACTION_TOGGLE_PLAY_PAUSE)
         val togglePendingIntent = PendingIntent.getService(
             this,
@@ -221,8 +233,13 @@ class ReaderMediaService : MediaSessionService() {
             android.R.drawable.ic_media_play
         }
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val largeIcon = runCatching {
+            BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+        }.getOrNull()
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setLargeIcon(largeIcon)
             .setContentTitle(ReaderMediaBridge.currentTitle.ifBlank { "글숨" })
             .setContentText(ReaderMediaBridge.currentSubtitle.ifBlank { "논문 낭독 중" })
             .setContentIntent(contentPendingIntent)
@@ -231,9 +248,17 @@ class ReaderMediaService : MediaSessionService() {
             .setSilent(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .addAction(android.R.drawable.ic_media_previous, "이전", prevPendingIntent)
             .addAction(toggleIcon, toggleLabel, togglePendingIntent)
             .addAction(android.R.drawable.ic_media_next, "다음", nextPendingIntent)
-            .build()
+
+        mediaSession?.let { session ->
+            builder.setStyle(
+                MediaStyleNotificationHelper.MediaStyle(session)
+                    .setShowActionsInCompactView(0, 1, 2)
+            )
+        }
+        return builder.build()
     }
 
     private fun syncWakeLock(playing: Boolean) {
@@ -342,6 +367,7 @@ class ReaderMediaService : MediaSessionService() {
     companion object {
         private const val CHANNEL_ID = "geulsum_playback"
         private const val NOTIFICATION_ID = 2001
+        private const val ACTION_PREVIOUS = "com.myreader.app.action.PREVIOUS"
         private const val ACTION_TOGGLE_PLAY_PAUSE = "com.myreader.app.action.TOGGLE_PLAY_PAUSE"
         private const val ACTION_NEXT = "com.myreader.app.action.NEXT"
         private const val ACTION_STOP = "com.myreader.app.action.STOP"
