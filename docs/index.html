@@ -920,7 +920,7 @@
         <div class="cta-item">
           <a id="download-btn" class="btn-secondary" href="https://github.com/daewonnoh/geulsum/releases/latest">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Android APK 다운로드
+            <span id="download-btn-label">안드로이드 폰에 설치하기</span>
           </a>
           <span class="cta-sub" id="release-meta">&nbsp;</span>
         </div>
@@ -1351,11 +1351,11 @@
         }
         if (apk && apk.browser_download_url && btn) {
           btn.href = apk.browser_download_url;
-          btn.textContent = "Android " + tag + " APK";
         }
         if (meta) {
           const mb = apk && apk.size ? (apk.size / (1024 * 1024)).toFixed(1) + " MB" : "";
           const parts = [];
+          if (tag) parts.push(tag);
           if (mb) parts.push(mb);
           if (totalDownloads > 0) {
             parts.push('누적 <strong style="color:var(--ink);font-variant-numeric:tabular-nums;">' +
