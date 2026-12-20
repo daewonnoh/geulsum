@@ -1,4 +1,4 @@
-export type DocumentFormat = 'PDF' | 'DOCX' | 'HWPX' | 'EPUB' | 'SAMPLE';
+export type DocumentFormat = 'PDF' | 'DOCX' | 'HWPX' | 'EPUB' | 'MARKDOWN' | 'TXT' | 'SAMPLE';
 
 export type FootnoteMode = 'INLINE_READ' | 'TAP_ONLY' | 'SKIP';
 

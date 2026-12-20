@@ -207,7 +207,7 @@ export default function App() {
           <div className="rounded-3xl border-2 border-dashed border-white bg-indigo-900/80 px-10 py-8 text-center text-white shadow-2xl">
             <FilePlus2 className="mx-auto mb-3 h-10 w-10" />
             <div className="text-lg font-extrabold">여기에 파일을 놓아 바로 열기</div>
-            <div className="mt-1 text-xs opacity-80">PDF · DOCX · HWPX · EPUB 지원</div>
+            <div className="mt-1 text-xs opacity-80">PDF · DOCX · HWPX · EPUB · MD · TXT 지원</div>
           </div>
         </div>
       )}
@@ -215,7 +215,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,.docx,.hwpx,.epub"
+        accept=".pdf,.docx,.hwpx,.epub,.md,.markdown,.txt"
         onChange={handleFileChange}
         className="hidden"
       />
@@ -615,7 +615,7 @@ export default function App() {
                 }}
               >
                 <FilePlus2 className="h-4 w-4" />
-                {isLoadingFile ? '문서 분석 중...' : '파일 열기 (PDF·DOCX·HWPX·EPUB)'}
+                {isLoadingFile ? '문서 분석 중...' : '파일 열기 (PDF·DOCX·HWPX·EPUB·MD·TXT)'}
               </button>
             </div>
           </aside>
