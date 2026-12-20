@@ -2,6 +2,10 @@
 
 글숨(Geulsum)의 주요 버전별 변경 사항입니다.
 
+## [v0.9.21] - 2026-12-20
+- **알림음·통화 종료 후 자동 이어듣기**: 문자·카카오톡 알림음(`AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK`)이나 전화 수신·통화(`AUDIOFOCUS_LOSS_TRANSIENT` / `OnModeChangedListener`) 시 포커스를 유지한 채 잠시 일시 정지했다가, 종료되면 끊긴 위치에서 바로 자동 재개(`MediaPlayer.pause()` → `start()`, 통화는 `1.5초` 여유 후 재개)
+- **영구 오디오 전환 구분**: 유튜브·음악·웹 브라우저 미디어 등 타 앱 콘텐츠 재생(`AUDIOFOCUS_LOSS`) 시에는 기존대로 일시 정지 유지
+
 ## [v0.9.20] - 2026-12-19
 - **긴급 수정 (읽기 중 강제 종료 해결)**: `ReaderMediaService`의 `onStartCommand()`에서 `ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)`를 즉시 호출하고 전용 알림 채널(`geulsum_playback`) 및 재생 컨트롤 알림을 생성하여 `ForegroundServiceDidNotStartInTimeException` 원천 해결
 - **Media3 알림 일원화 및 스레드 안전성**: `onUpdateNotification()` 오버라이드, `START_NOT_STICKY` 반환, `stateListener` 메인 스레드 디스패치 보장

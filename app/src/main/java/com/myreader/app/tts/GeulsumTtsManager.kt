@@ -81,6 +81,8 @@ class GeulsumTtsManager(
     private var reusableMediaPlayer: MediaPlayer? = null
     private var currentPlayingFilePath: String? = null
     private var consecutiveErrorCount: Int = 0
+    private var pausedForTransient: Boolean = false
+    private var transientResumeJob: Job? = null
 
     private val audioFocusController = PlaybackAudioFocusController(
         context = context,
@@ -90,6 +92,12 @@ class GeulsumTtsManager(
         },
         onExternalAudioInterrupt = { reason ->
             pause(statusMessage = reason)
+        },
+        onTransientPause = { reason, _ ->
+            pauseForTransient(reason)
+        },
+        onTransientResume = { delayMs ->
+            resumeFromTransient(delayMs)
         }
     )
 
@@ -198,6 +206,9 @@ class GeulsumTtsManager(
             return
         }
 
+        transientResumeJob?.cancel()
+        transientResumeJob = null
+        pausedForTransient = false
         val targetIndex = index.coerceIn(0, segments.lastIndex)
         consecutiveErrorCount = 0
         playingFlag = true
@@ -214,6 +225,9 @@ class GeulsumTtsManager(
     }
 
     fun pause(statusMessage: String? = null) {
+        transientResumeJob?.cancel()
+        transientResumeJob = null
+        pausedForTransient = false
         playingFlag = false
         utteranceNonce++
         audioFocusController.abandonFocusAndStopMonitoring()
@@ -226,6 +240,64 @@ class GeulsumTtsManager(
                 currentWordRange = null,
                 statusMessage = statusMessage ?: it.statusMessage
             )
+        }
+    }
+
+    private fun pauseForTransient(reason: String) {
+        transientResumeJob?.cancel()
+        transientResumeJob = null
+        if (!playingFlag && !pausedForTransient) return
+        pausedForTransient = true
+        playingFlag = false
+        if (isFileBasedEngineSelected()) {
+            runCatching {
+                val mp = reusableMediaPlayer
+                if (mp != null && mp.isPlaying) {
+                    mp.pause()
+                }
+            }
+        } else {
+            runCatching { tts?.stop() }
+        }
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                isPaused = true,
+                statusMessage = reason
+            )
+        }
+    }
+
+    private fun resumeFromTransient(delayMs: Long) {
+        if (!pausedForTransient) return
+        transientResumeJob?.cancel()
+        transientResumeJob = edgeScope.launch {
+            delay(delayMs)
+            if (!pausedForTransient) return@launch
+            pausedForTransient = false
+            if (isFileBasedEngineSelected()) {
+                val mp = reusableMediaPlayer
+                if (mp != null && currentPlayingFilePath != null) {
+                    val resumed = runCatching {
+                        audioFocusController.notifySelfPlaybackTransition()
+                        mp.start()
+                    }.isSuccess
+                    if (resumed) {
+                        playingFlag = true
+                        _state.update {
+                            it.copy(
+                                isPlaying = true,
+                                isPaused = false,
+                                statusMessage = null
+                            )
+                        }
+                        return@launch
+                    }
+                }
+            }
+            if (segments.isNotEmpty()) {
+                playFrom(_state.value.currentSegmentIndex)
+            }
         }
     }
 

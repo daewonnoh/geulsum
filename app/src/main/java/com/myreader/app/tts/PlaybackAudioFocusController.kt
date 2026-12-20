@@ -22,7 +22,9 @@ class PlaybackAudioFocusController(
     context: Context,
     private val isAppPlaybackActive: () -> Boolean,
     private val isMediaPlayerCurrentlyPlaying: () -> Boolean,
-    private val onExternalAudioInterrupt: (reasonMessage: String) -> Unit
+    private val onExternalAudioInterrupt: (reasonMessage: String) -> Unit,
+    private val onTransientPause: (reasonMessage: String, isCall: Boolean) -> Unit = { msg, _ -> onExternalAudioInterrupt(msg) },
+    private val onTransientResume: (delayMs: Long) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -36,6 +38,8 @@ class PlaybackAudioFocusController(
     private var hasFocus: Boolean = false
     private var monitoringRegistered: Boolean = false
     private var noisyReceiverRegistered: Boolean = false
+    private var awaitingTransientResume: Boolean = false
+    private var awaitingCallResume: Boolean = false
 
     @Volatile
     private var ignoreExternalCallbacksUntilMs: Long = 0L
@@ -48,18 +52,52 @@ class PlaybackAudioFocusController(
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+            AudioManager.AUDIOFOCUS_LOSS -> {
                 hasFocus = false
+                awaitingTransientResume = false
+                awaitingCallResume = false
                 if (isAppPlaybackActive()) {
                     mainHandler.post {
-                        onExternalAudioInterrupt("다른 앱 오디오 또는 통화가 감지되어 낭독을 일시 정지했습니다.")
+                        onExternalAudioInterrupt("다른 앱 오디오가 감지되어 낭독을 일시 정지했습니다.")
+                    }
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                hasFocus = false
+                if (isAppPlaybackActive() || awaitingTransientResume) {
+                    awaitingTransientResume = true
+                    val isCall = isInCallMode()
+                    if (isCall) awaitingCallResume = true
+                    val msg = if (isCall) {
+                        "전화 수신 또는 통화가 끝나면 자동으로 이어서 읽습니다."
+                    } else {
+                        "일시적인 알림/오디오가 끝나면 자동으로 이어서 읽습니다."
+                    }
+                    mainHandler.post {
+                        onTransientPause(msg, isCall)
+                    }
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                hasFocus = false
+                if (isAppPlaybackActive() || awaitingTransientResume) {
+                    awaitingTransientResume = true
+                    mainHandler.post {
+                        onTransientPause("알림음이 끝나면 자동으로 이어서 읽습니다.", false)
                     }
                 }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasFocus = true
+                if (awaitingTransientResume) {
+                    val delayMs = if (awaitingCallResume) 1500L else 350L
+                    awaitingTransientResume = false
+                    awaitingCallResume = false
+                    ignoreExternalCallbacksUntilMs = System.currentTimeMillis() + 900L
+                    mainHandler.post {
+                        onTransientResume(delayMs)
+                    }
+                }
             }
         }
     }
@@ -125,16 +163,31 @@ class PlaybackAudioFocusController(
 
     private val modeChangedListener: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         AudioManager.OnModeChangedListener { mode ->
-            if (!isAppPlaybackActive()) return@OnModeChangedListener
-            if (mode == AudioManager.MODE_RINGTONE ||
+            val inCall = mode == AudioManager.MODE_RINGTONE ||
                 mode == AudioManager.MODE_IN_CALL ||
                 mode == AudioManager.MODE_IN_COMMUNICATION
-            ) {
-                onExternalAudioInterrupt("전화 수신 또는 통화가 감지되어 낭독을 일시 정지했습니다.")
+            if (inCall) {
+                if (isAppPlaybackActive() || awaitingTransientResume) {
+                    awaitingTransientResume = true
+                    awaitingCallResume = true
+                    onTransientPause("전화 수신 또는 통화가 끝나면 자동으로 이어서 읽습니다.", true)
+                }
+            } else if (mode == AudioManager.MODE_NORMAL && awaitingCallResume) {
+                awaitingTransientResume = false
+                awaitingCallResume = false
+                ignoreExternalCallbacksUntilMs = System.currentTimeMillis() + 900L
+                onTransientResume(1500L)
             }
         }
     } else {
         null
+    }
+
+    private fun isInCallMode(): Boolean {
+        val currentMode = runCatching { audioManager.mode }.getOrDefault(AudioManager.MODE_NORMAL)
+        return currentMode == AudioManager.MODE_RINGTONE ||
+            currentMode == AudioManager.MODE_IN_CALL ||
+            currentMode == AudioManager.MODE_IN_COMMUNICATION
     }
 
     fun requestFocusAndStartMonitoring(): Boolean {
@@ -170,6 +223,8 @@ class PlaybackAudioFocusController(
     }
 
     fun abandonFocusAndStopMonitoring() {
+        awaitingTransientResume = false
+        awaitingCallResume = false
         unregisterMonitoring()
         if (hasFocus) {
             runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
