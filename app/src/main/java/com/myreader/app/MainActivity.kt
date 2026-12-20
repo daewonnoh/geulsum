@@ -21,6 +21,7 @@ import com.myreader.app.ui.AnnotationsBottomSheet
 import com.myreader.app.ui.AppUpdateDialogHost
 import com.myreader.app.ui.LibraryScreen
 import com.myreader.app.ui.MainViewModel
+import com.myreader.app.ui.OnboardingScreen
 import com.myreader.app.ui.ReaderScreen
 import com.myreader.app.ui.SettingsBottomSheet
 import com.myreader.app.ui.theme.GeulsumTheme
@@ -44,6 +45,8 @@ class MainActivity : ComponentActivity() {
             val voiceMemoState by vm.voiceMemoState.collectAsState()
             val updateState by vm.updateState.collectAsState()
             val supertonicModelState by vm.supertonicModelState.collectAsState()
+            val supertonic2ModelState by vm.supertonic2ModelState.collectAsState()
+            val hasSeenOnboarding by vm.hasSeenOnboarding.collectAsState()
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
@@ -68,7 +71,12 @@ class MainActivity : ComponentActivity() {
 
             GeulsumTheme(themeMode = themeMode) {
                 val openDoc = readerState.openDocument
-                if (openDoc == null) {
+                if (!hasSeenOnboarding) {
+                    OnboardingScreen(
+                        themeMode = themeMode,
+                        onFinish = vm::completeOnboarding
+                    )
+                } else if (openDoc == null) {
                     LibraryScreen(
                         documents = documents,
                         themeMode = themeMode,
@@ -173,6 +181,7 @@ class MainActivity : ComponentActivity() {
                         currentVersionName = vm.currentVersionName,
                         updateState = updateState,
                         supertonicModelState = supertonicModelState,
+                        supertonic2ModelState = supertonic2ModelState,
                         onDismiss = { vm.setShowSettingsSheet(false) },
                         onUpdateTts = vm::updateTtsSettings,
                         onUpdateFilter = vm::updateFilterConfig,
@@ -184,7 +193,10 @@ class MainActivity : ComponentActivity() {
                         onCheckUpdate = { vm.checkForUpdates(manual = true) },
                         onDownloadSupertonic = vm::downloadSupertonicModels,
                         onCancelSupertonicDownload = vm::cancelSupertonicDownload,
-                        onDeleteSupertonic = vm::deleteSupertonicModels
+                        onDeleteSupertonic = vm::deleteSupertonicModels,
+                        onDownloadSupertonic2 = vm::downloadSupertonic2Models,
+                        onCancelSupertonic2Download = vm::cancelSupertonic2Download,
+                        onDeleteSupertonic2 = vm::deleteSupertonic2Models
                     )
                 }
 

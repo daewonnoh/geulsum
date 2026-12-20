@@ -69,14 +69,18 @@ class GeulsumTtsManager(
 
     private val edgeClient = EdgeNeuralTtsClient(context.filesDir)
     private val cloudAndCustomClient = CloudAndCustomTtsClient(context.filesDir)
-    private val supertonicModelManager = SupertonicModelManager(context.filesDir)
+    private val supertonicModelManager = SupertonicModelManager(context.filesDir, SupertonicVariant.V3)
     private val supertonicClient = SupertonicOnnxTtsClient(supertonicModelManager, context.filesDir)
     val supertonicModelState: StateFlow<SupertonicModelState> = supertonicModelManager.state
+    private val supertonic2ModelManager = SupertonicModelManager(context.filesDir, SupertonicVariant.V2)
+    private val supertonic2Client = SupertonicOnnxTtsClient(supertonic2ModelManager, context.filesDir)
+    val supertonic2ModelState: StateFlow<SupertonicModelState> = supertonic2ModelManager.state
     private val edgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var edgePlayJob: Job? = null
     private var prefetchKey: String? = null
     private var prefetchDeferred: Deferred<Result<File>>? = null
     private var supertonicDownloadJob: Job? = null
+    private var supertonic2DownloadJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var reusableMediaPlayer: MediaPlayer? = null
     private var currentPlayingFilePath: String? = null
@@ -553,9 +557,32 @@ class GeulsumTtsManager(
         }
     }
 
+    fun startSupertonic2Download() {
+        supertonic2DownloadJob?.cancel()
+        supertonic2DownloadJob = edgeScope.launch {
+            supertonic2ModelManager.downloadAllModels()
+        }
+    }
+
+    fun cancelSupertonic2Download() {
+        supertonic2DownloadJob?.cancel()
+        supertonic2DownloadJob = null
+        supertonic2ModelManager.refreshState()
+    }
+
+    fun deleteSupertonic2Models() {
+        supertonic2DownloadJob?.cancel()
+        supertonic2DownloadJob = null
+        supertonic2Client.release()
+        edgeScope.launch {
+            supertonic2ModelManager.deleteAllModels()
+        }
+    }
+
     fun shutdown() {
         sleepTimerJob?.cancel()
         supertonicDownloadJob?.cancel()
+        supertonic2DownloadJob?.cancel()
         playingFlag = false
         utteranceNonce++
         audioFocusController.abandonFocusAndStopMonitoring()
@@ -825,7 +852,8 @@ class GeulsumTtsManager(
                         }
                     }
                 }
-                val isSupertonic = currentSettings.enginePackage == SupertonicOnnxTtsClient.ENGINE_PACKAGE
+                val isSupertonic = currentSettings.enginePackage == SupertonicOnnxTtsClient.ENGINE_PACKAGE ||
+                    currentSettings.enginePackage == SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2
                 val mpSpeed = if (isSupertonic) currentSettings.speechRate.coerceIn(0.5f, 3.0f) else 1.0f
                 playMp3File(
                     file = file,
@@ -1023,11 +1051,13 @@ class GeulsumTtsManager(
         }
         currentPlayingFilePath = null
         supertonicClient.setProtectedCachePaths(emptySet())
+        supertonic2Client.setProtectedCachePaths(emptySet())
     }
 
     private fun isFileBasedEnginePackage(pkg: String?): Boolean {
         return pkg == EdgeNeuralTtsClient.ENGINE_PACKAGE ||
             pkg == SupertonicOnnxTtsClient.ENGINE_PACKAGE ||
+            pkg == SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2 ||
             CloudAndCustomTtsClient.isCloudOrCustomEngine(pkg)
     }
 
@@ -1042,6 +1072,7 @@ class GeulsumTtsManager(
             CloudAndCustomTtsClient.ENGINE_AZURE_SPEECH -> CloudAndCustomTtsClient.AZURE_KOREAN_VOICES to CloudAndCustomTtsClient.AZURE_ENGLISH_VOICES
             CloudAndCustomTtsClient.ENGINE_CUSTOM_OPENAI -> CloudAndCustomTtsClient.CUSTOM_KOREAN_VOICES to CloudAndCustomTtsClient.CUSTOM_ENGLISH_VOICES
             SupertonicOnnxTtsClient.ENGINE_PACKAGE -> SupertonicOnnxTtsClient.KOREAN_VOICES to SupertonicOnnxTtsClient.ENGLISH_VOICES
+            SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2 -> SupertonicOnnxTtsClient.KOREAN_VOICES to SupertonicOnnxTtsClient.ENGLISH_VOICES
             else -> EdgeNeuralTtsClient.KOREAN_VOICES to EdgeNeuralTtsClient.ENGLISH_VOICES
         }
     }
@@ -1071,10 +1102,12 @@ class GeulsumTtsManager(
         return when (pkg) {
             EdgeNeuralTtsClient.ENGINE_PACKAGE -> edgeClient.synthesizeToFile(text, voiceName, rate, pitch)
             SupertonicOnnxTtsClient.ENGINE_PACKAGE -> {
-                // Supertonic 2는 내부 속도를 1.0f(각주 구분 시 0.96f)로 고정해 발음 씹힘을 방지하고
-                // 실제 배속은 MediaPlayer.playbackParams로 적용합니다.
                 val synthSpeed = if (isFootnote && currentSettings.distinctFootnoteTone) 0.96f else 1.0f
                 supertonicClient.synthesizeToFile(text, voiceName, language, synthSpeed)
+            }
+            SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2 -> {
+                val synthSpeed = if (isFootnote && currentSettings.distinctFootnoteTone) 0.96f else 1.0f
+                supertonic2Client.synthesizeToFile(text, voiceName, language, synthSpeed)
             }
             else -> cloudAndCustomClient.synthesizeToFile(
                 enginePackage = pkg,
@@ -1260,6 +1293,10 @@ class GeulsumTtsManager(
             packageName = SupertonicOnnxTtsClient.ENGINE_PACKAGE,
             label = "Supertonic 3"
         )
+        val supertonic2Engine = TtsEngineInfo(
+            packageName = SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2,
+            label = "Supertonic 2"
+        )
         val googleCloudEngine = TtsEngineInfo(
             packageName = CloudAndCustomTtsClient.ENGINE_GOOGLE_CLOUD,
             label = "Google Cloud TTS"
@@ -1277,6 +1314,7 @@ class GeulsumTtsManager(
             listOf(
                 edgeEngine,
                 supertonicEngine,
+                supertonic2Engine,
                 azureSpeechEngine,
                 googleCloudEngine,
                 customOpenAiEngine

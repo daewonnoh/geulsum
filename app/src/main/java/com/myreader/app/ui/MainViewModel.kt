@@ -125,10 +125,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val playbackState: StateFlow<PlaybackState> = ttsManager.state
     val supertonicModelState: StateFlow<SupertonicModelState> = ttsManager.supertonicModelState
+    val supertonic2ModelState: StateFlow<SupertonicModelState> = ttsManager.supertonic2ModelState
 
     fun downloadSupertonicModels() = ttsManager.startSupertonicDownload()
     fun cancelSupertonicDownload() = ttsManager.cancelSupertonicDownload()
     fun deleteSupertonicModels() = ttsManager.deleteSupertonicModels()
+
+    fun downloadSupertonic2Models() = ttsManager.startSupertonic2Download()
+    fun cancelSupertonic2Download() = ttsManager.cancelSupertonic2Download()
+    fun deleteSupertonic2Models() = ttsManager.deleteSupertonic2Models()
+
+    val hasSeenOnboarding: StateFlow<Boolean> = settingsRepository.hasSeenOnboarding
+    fun completeOnboarding() = settingsRepository.setHasSeenOnboarding(true)
+    fun reopenOnboarding() = settingsRepository.setHasSeenOnboarding(false)
 
     val currentAnnotations: StateFlow<List<AnnotationItem>> = _readerState
         .map { it.openDocument?.id }

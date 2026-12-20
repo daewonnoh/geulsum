@@ -102,6 +102,7 @@ fun SettingsBottomSheet(
     currentVersionName: String,
     updateState: UpdateUiState,
     supertonicModelState: SupertonicModelState,
+    supertonic2ModelState: SupertonicModelState,
     onDismiss: () -> Unit,
     onUpdateTts: ((TtsSettings) -> TtsSettings) -> Unit,
     onUpdateFilter: ((SmartFilterConfig) -> SmartFilterConfig) -> Unit,
@@ -113,7 +114,10 @@ fun SettingsBottomSheet(
     onCheckUpdate: () -> Unit,
     onDownloadSupertonic: () -> Unit,
     onCancelSupertonicDownload: () -> Unit,
-    onDeleteSupertonic: () -> Unit
+    onDeleteSupertonic: () -> Unit,
+    onDownloadSupertonic2: () -> Unit,
+    onCancelSupertonic2Download: () -> Unit,
+    onDeleteSupertonic2: () -> Unit
 ) {
     val palette = LocalReaderPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -228,11 +232,15 @@ fun SettingsBottomSheet(
                     playbackState = playbackState,
                     ttsSettings = ttsSettings,
                     supertonicModelState = supertonicModelState,
+                    supertonic2ModelState = supertonic2ModelState,
                     onUpdateTts = onUpdateTts,
                     onPreviewVoice = onPreviewVoice,
                     onDownloadSupertonic = onDownloadSupertonic,
                     onCancelSupertonicDownload = onCancelSupertonicDownload,
-                    onDeleteSupertonic = onDeleteSupertonic
+                    onDeleteSupertonic = onDeleteSupertonic,
+                    onDownloadSupertonic2 = onDownloadSupertonic2,
+                    onCancelSupertonic2Download = onCancelSupertonic2Download,
+                    onDeleteSupertonic2 = onDeleteSupertonic2
                 )
                 else -> SmartFilterTab(
                     filterConfig = filterConfig,
@@ -585,11 +593,15 @@ private fun VoiceAndEngineTab(
     playbackState: PlaybackState,
     ttsSettings: TtsSettings,
     supertonicModelState: SupertonicModelState,
+    supertonic2ModelState: SupertonicModelState,
     onUpdateTts: ((TtsSettings) -> TtsSettings) -> Unit,
     onPreviewVoice: (VoiceOption) -> Unit,
     onDownloadSupertonic: () -> Unit,
     onCancelSupertonicDownload: () -> Unit,
-    onDeleteSupertonic: () -> Unit
+    onDeleteSupertonic: () -> Unit,
+    onDownloadSupertonic2: () -> Unit,
+    onCancelSupertonic2Download: () -> Unit,
+    onDeleteSupertonic2: () -> Unit
 ) {
     val palette = LocalReaderPalette.current
     var showEnginePickerDialog by remember { mutableStateOf(false) }
@@ -770,10 +782,14 @@ private fun VoiceAndEngineTab(
         }
         val basicEngines = playbackState.availableEngines.filter { eng ->
             eng.packageName != SupertonicOnnxTtsClient.ENGINE_PACKAGE &&
+                eng.packageName != SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2 &&
                 !CloudAndCustomTtsClient.isCloudOrCustomEngine(eng.packageName)
         }
         val supertonicEngine = playbackState.availableEngines.firstOrNull {
             it.packageName == SupertonicOnnxTtsClient.ENGINE_PACKAGE
+        }
+        val supertonic2Engine = playbackState.availableEngines.firstOrNull {
+            it.packageName == SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2
         }
         val advancedEngines = playbackState.availableEngines.filter {
             CloudAndCustomTtsClient.isCloudOrCustomEngine(it.packageName)
@@ -821,9 +837,11 @@ private fun VoiceAndEngineTab(
                         )
                     }
 
-                    if (supertonicEngine != null) {
+                    if (supertonicEngine != null || supertonic2Engine != null) {
                         Spacer(Modifier.height(4.dp))
                         Text("오프라인 초고음질 · 1회 다운로드", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = palette.mutedInk)
+                    }
+                    if (supertonicEngine != null) {
                         val selected = activeEnginePkg == supertonicEngine.packageName
                         val badge = when {
                             supertonicModelState.isDownloading -> "${(supertonicModelState.progress * 100).toInt()}%"
@@ -835,7 +853,7 @@ private fun VoiceAndEngineTab(
                             isRecommended = true,
                             connectionTag = "오프라인",
                             isOnline = false,
-                            qualityTag = "초고음질 · 10성우",
+                            qualityTag = "31개 언어 · 10성우",
                             isHighQuality = true,
                             selected = selected,
                             badgeText = badge,
@@ -859,6 +877,45 @@ private fun VoiceAndEngineTab(
                             onOpenSettings = {
                                 showEnginePickerDialog = false
                                 setupDialogEngine = supertonicEngine.packageName
+                            }
+                        )
+                    }
+                    if (supertonic2Engine != null) {
+                        val selected2 = activeEnginePkg == supertonic2Engine.packageName
+                        val badge2 = when {
+                            supertonic2ModelState.isDownloading -> "${(supertonic2ModelState.progress * 100).toInt()}%"
+                            supertonic2ModelState.isInstalled -> "설치됨"
+                            else -> "설치 필요"
+                        }
+                        EngineSelectorRow(
+                            label = supertonic2Engine.label,
+                            isRecommended = false,
+                            connectionTag = "오프라인",
+                            isOnline = false,
+                            qualityTag = "경량 251MB · 10성우",
+                            isHighQuality = true,
+                            selected = selected2,
+                            badgeText = badge2,
+                            badgePositive = supertonic2ModelState.isInstalled,
+                            showSettingsIcon = true,
+                            onSelect = {
+                                if (supertonic2ModelState.isInstalled) {
+                                    onUpdateTts {
+                                        it.copy(
+                                            enginePackage = supertonic2Engine.packageName,
+                                            koreanVoiceName = null,
+                                            englishVoiceName = null
+                                        )
+                                    }
+                                    showEnginePickerDialog = false
+                                } else {
+                                    showEnginePickerDialog = false
+                                    setupDialogEngine = supertonic2Engine.packageName
+                                }
+                            },
+                            onOpenSettings = {
+                                showEnginePickerDialog = false
+                                setupDialogEngine = supertonic2Engine.packageName
                             }
                         )
                     }
@@ -995,6 +1052,53 @@ private fun VoiceAndEngineTab(
 
     // 전용 다운로드 / API 키 설정 다이얼로그
     when (setupDialogEngine) {
+        SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2 -> {
+            AlertDialog(
+                onDismissRequest = { setupDialogEngine = null },
+                title = { Text("Supertone Supertonic 2 경량 오프라인 모델", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Wi-Fi로 1회(약 251MB)만 내려받으면 인터넷 없이 가볍고 빠르게 한국어·영어 10성우를 무제한 사용할 수 있습니다.",
+                            fontSize = 12.sp
+                        )
+                        Text(text = supertonic2ModelState.statusText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        if (supertonic2ModelState.errorMessage != null) {
+                            Text(text = supertonic2ModelState.errorMessage, fontSize = 11.sp, color = Color(0xFFDC2626))
+                        }
+                        if (supertonic2ModelState.isDownloading) {
+                            LinearProgressIndicator(progress = { supertonic2ModelState.progress }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                },
+                confirmButton = {
+                    when {
+                        supertonic2ModelState.isDownloading -> TextButton(onClick = onCancelSupertonic2Download) { Text("다운로드 취소") }
+                        supertonic2ModelState.isInstalled -> Button(
+                            onClick = {
+                                onUpdateTts {
+                                    it.copy(
+                                        enginePackage = SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2,
+                                        koreanVoiceName = null,
+                                        englishVoiceName = null
+                                    )
+                                }
+                                setupDialogEngine = null
+                            }
+                        ) { Text("이 엔진 사용하기") }
+                        else -> Button(onClick = onDownloadSupertonic2) { Text("다운로드 시작") }
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (supertonic2ModelState.isInstalled && !supertonic2ModelState.isDownloading) {
+                            TextButton(onClick = onDeleteSupertonic2) { Text("모델 삭제", color = Color(0xFFDC2626)) }
+                        }
+                        TextButton(onClick = { setupDialogEngine = null }) { Text("닫기") }
+                    }
+                }
+            )
+        }
         SupertonicOnnxTtsClient.ENGINE_PACKAGE -> {
             AlertDialog(
                 onDismissRequest = { setupDialogEngine = null },

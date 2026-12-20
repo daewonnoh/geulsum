@@ -41,7 +41,10 @@ class SupertonicOnnxTtsClient(
     private val modelManager: SupertonicModelManager,
     cacheDir: File
 ) {
-    private val audioCacheDir = File(cacheDir, "supertonic_cache").apply { mkdirs() }
+    private val audioCacheDir = File(
+        cacheDir,
+        if (modelManager.variant == SupertonicVariant.V2) "supertonic_cache_v2" else "supertonic_cache"
+    ).apply { mkdirs() }
     private val json = Json { ignoreUnknownKeys = true }
     private val inferMutex = Mutex()
 
@@ -78,7 +81,8 @@ class SupertonicOnnxTtsClient(
         val langCode = if (language == SpeechLanguage.ENGLISH) "en" else "ko"
         val resolvedVoice = voiceId.takeIf { VALID_VOICE_IDS.contains(it) } ?: "F1"
         val clampedSpeed = synthSpeed.coerceIn(0.85f, 1.15f)
-        return sha256Hex("st2v2|$resolvedVoice|$langCode|${"%.2f".format(clampedSpeed)}|$DEFAULT_FLOW_STEPS|$cleanText")
+        val keyPrefix = if (modelManager.variant == SupertonicVariant.V2) "st2v2" else "st3v1"
+        return sha256Hex("$keyPrefix|$resolvedVoice|$langCode|${"%.2f".format(clampedSpeed)}|$DEFAULT_FLOW_STEPS|$cleanText")
     }
 
     suspend fun synthesizeToFile(
@@ -91,7 +95,7 @@ class SupertonicOnnxTtsClient(
             val cleanText = text.trim()
             if (cleanText.isEmpty()) throw IllegalArgumentException("빈 텍스트입니다.")
             if (!modelManager.isModelReady()) {
-                throw IllegalStateException("Supertonic 3 오프라인 모델이 설치되지 않았습니다. 설정창에서 모델을 먼저 다운로드해 주세요.")
+                throw IllegalStateException("${modelManager.variant.labelKo} 오프라인 모델이 설치되지 않았습니다. 설정창에서 모델을 먼저 다운로드해 주세요.")
             }
 
             val langCode = if (language == SpeechLanguage.ENGLISH) "en" else "ko"
@@ -381,6 +385,8 @@ class SupertonicOnnxTtsClient(
     companion object {
         const val ENGINE_PACKAGE = "__supertonic_onnx_tts__"
         const val ENGINE_LABEL = "Supertone Supertonic 3 (100% 오프라인 · 10성우)"
+        const val ENGINE_PACKAGE_V2 = "com.myreader.supertonic2.offline"
+        const val ENGINE_LABEL_V2 = "Supertone Supertonic 2 (오프라인 경량 · 10성우)"
         private const val DEFAULT_FLOW_STEPS = 10
 
         private val VALID_VOICE_IDS = setOf("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")

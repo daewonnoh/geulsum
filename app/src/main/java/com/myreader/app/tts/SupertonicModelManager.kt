@@ -23,13 +23,39 @@ data class SupertonicModelState(
     val errorMessage: String? = null
 )
 
+enum class SupertonicVariant(
+    val dirName: String,
+    val hfBaseUrl: String,
+    val estimatedMb: Int,
+    val labelKo: String,
+    val installedNoteKo: String
+) {
+    V3(
+        dirName = "supertonic_v3",
+        hfBaseUrl = "https://huggingface.co/Supertone/supertonic-3/resolve/main",
+        estimatedMb = 380,
+        labelKo = "Supertonic 3",
+        installedNoteKo = "오프라인 31개 언어 · 10성우"
+    ),
+    V2(
+        dirName = "supertonic_v2",
+        hfBaseUrl = "https://huggingface.co/Supertone/supertonic-2/resolve/main",
+        estimatedMb = 251,
+        labelKo = "Supertonic 2",
+        installedNoteKo = "오프라인 경량 · 10성우"
+    )
+}
+
 /**
- * Hugging Face `Supertone/supertonic-2` ONNX 모델(약 251MB) 및 10성우 스타일 벡터의
+ * Hugging Face `Supertone/supertonic-3` / `supertonic-2` ONNX 모델 및 10성우 스타일 벡터의
  * 온디맨드 Wi-Fi 다운로드 · 진행률 추적 · 삭제를 관리합니다.
  */
-class SupertonicModelManager(baseFilesDir: File) {
+class SupertonicModelManager(
+    baseFilesDir: File,
+    val variant: SupertonicVariant = SupertonicVariant.V3
+) {
 
-    val modelRootDir = File(baseFilesDir, "supertonic_v3")
+    val modelRootDir = File(baseFilesDir, variant.dirName)
     val onnxDir = File(modelRootDir, "onnx")
     val voiceStylesDir = File(modelRootDir, "voice_styles")
 
@@ -66,7 +92,7 @@ class SupertonicModelManager(baseFilesDir: File) {
             isInstalled = ready,
             isDownloading = false,
             progress = if (ready) 1f else 0f,
-            statusText = if (ready) "설치 완료 (${sizeMb}MB · 오프라인 10성우 사용 가능)" else "미설치 (약 380MB · Wi-Fi 권장)",
+            statusText = if (ready) "설치 완료 (${sizeMb}MB · ${variant.installedNoteKo})" else "미설치 (약 ${variant.estimatedMb}MB · Wi-Fi 권장)",
             installedSizeMb = sizeMb,
             errorMessage = null
         )
@@ -89,7 +115,7 @@ class SupertonicModelManager(baseFilesDir: File) {
             onnxDir.mkdirs()
             voiceStylesDir.mkdirs()
 
-            val totalEstimatedBytes = 380L * 1024L * 1024L
+            val totalEstimatedBytes = variant.estimatedMb.toLong() * 1024L * 1024L
             var downloadedSoFar = 0L
 
             for ((idx, relPath) in REQUIRED_FILES.withIndex()) {
@@ -110,7 +136,7 @@ class SupertonicModelManager(baseFilesDir: File) {
 
                 targetFile.parentFile?.mkdirs()
                 val tmpFile = File(targetFile.parentFile, "${targetFile.name}.part")
-                val url = "$HF_BASE_URL/$relPath"
+                val url = "${variant.hfBaseUrl}/$relPath"
                 val req = Request.Builder().url(url).build()
 
                 client.newCall(req).execute().use { resp ->
@@ -141,7 +167,7 @@ class SupertonicModelManager(baseFilesDir: File) {
                                     _state.update {
                                         it.copy(
                                             progress = pct,
-                                            statusText = "${targetFile.name} (${"%.1f".format(mb)} MB / ~380 MB)"
+                                            statusText = "${targetFile.name} (${"%.1f".format(mb)} MB / ~${variant.estimatedMb} MB)"
                                         )
                                     }
                                 }

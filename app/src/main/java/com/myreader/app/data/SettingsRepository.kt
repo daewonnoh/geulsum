@@ -31,6 +31,14 @@ class SettingsRepository(context: Context) {
     private val _preferredViewMode = MutableStateFlow(loadViewMode())
     val preferredViewMode: StateFlow<ReaderViewMode> = _preferredViewMode.asStateFlow()
 
+    private val _hasSeenOnboarding = MutableStateFlow(prefs.getBoolean(KEY_HAS_SEEN_ONBOARDING, false))
+    val hasSeenOnboarding: StateFlow<Boolean> = _hasSeenOnboarding.asStateFlow()
+
+    fun setHasSeenOnboarding(seen: Boolean) {
+        _hasSeenOnboarding.value = seen
+        prefs.edit().putBoolean(KEY_HAS_SEEN_ONBOARDING, seen).apply()
+    }
+
     fun updateTtsSettings(transform: (TtsSettings) -> TtsSettings) {
         val updated = transform(_ttsSettings.value)
         _ttsSettings.value = updated
@@ -107,5 +115,6 @@ class SettingsRepository(context: Context) {
         private const val KEY_FONT_SIZE = "font_size_sp"
         private const val KEY_VIEW_MODE = "preferred_view_mode"
         private const val KEY_SKIPPED_UPDATE_TAG = "skipped_update_tag"
+        private const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
     }
 }
