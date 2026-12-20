@@ -186,7 +186,7 @@ export default function App() {
 
   return (
     <div
-      className="relative flex h-screen flex-col overflow-hidden"
+      className="relative flex h-dvh flex-col overflow-hidden"
       style={{ background: 'var(--bg)', color: 'var(--ink)' }}
       onDragOver={(e) => {
         e.preventDefault();
@@ -348,32 +348,111 @@ export default function App() {
         </div>
       </header>
 
+      {/* Mobile quick-action bar (hidden on lg desktop) */}
+      <div
+        className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-2 lg:hidden"
+        style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--ink)' }}
+        >
+          목차·서재
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode(viewMode === 'ORIGINAL' ? 'REFLOW' : 'ORIGINAL')}
+          className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold"
+          style={{
+            borderColor: viewMode === 'ORIGINAL' ? 'var(--accent)' : 'var(--border)',
+            background: viewMode === 'ORIGINAL' ? 'var(--accent)' : 'var(--surface-2)',
+            color: viewMode === 'ORIGINAL' ? '#fff' : 'var(--ink)',
+          }}
+        >
+          {viewMode === 'ORIGINAL' ? '텍스트 보기' : '원본 보기'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setFootnoteMode(NEXT_FOOTNOTE_MODE[ttsSettings.footnoteMode])}
+          className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold"
+          style={{ borderColor: 'var(--border)', background: 'var(--footnote-bg)', color: 'var(--footnote-ink)' }}
+        >
+          {FOOTNOTE_MODE_LABELS[ttsSettings.footnoteMode].short}
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleFilterOption('stripHanjaInParentheses')}
+          className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold"
+          style={{
+            borderColor: anyFilterOn ? 'var(--accent)' : 'var(--border)',
+            background: anyFilterOn ? 'var(--footnote-bg)' : 'var(--surface-2)',
+            color: anyFilterOn ? 'var(--accent)' : 'var(--muted)',
+          }}
+        >
+          필터 {anyFilterOn ? 'ON' : 'OFF'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--ink)' }}
+        >
+          {ttsSettings.engineId === 'supertonic'
+            ? `Supertonic 3`
+            : ttsSettings.engineId === 'supertonic-2'
+              ? `Supertonic 2`
+              : '성우 설정'}
+        </button>
+      </div>
+
       {/* Main workspace */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Sidebar */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Mobile backdrop for overlay drawer */}
+        {sidebarOpen && (
+          <div
+            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+        {/* Left Sidebar (overlay drawer on mobile, inline on lg desktop) */}
         {sidebarOpen && (
           <aside
-            className="flex w-64 shrink-0 flex-col border-r"
+            className="fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] shrink-0 flex-col border-r shadow-2xl lg:static lg:z-auto lg:w-64 lg:shadow-none"
             style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
           >
-            <div className="grid grid-cols-3 border-b text-xs font-bold" style={{ borderColor: 'var(--border)' }}>
-              {(['TOC', 'LIBRARY', 'NOTES'] as const).map((t) => {
-                const active = sidebarTab === t;
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setSidebarTab(t)}
-                    className="border-b-2 py-2.5 transition"
-                    style={{
-                      borderColor: active ? 'var(--accent)' : 'transparent',
-                      color: active ? 'var(--accent)' : 'var(--muted)',
-                    }}
-                  >
-                    {t === 'TOC' ? '목차' : t === 'LIBRARY' ? '서재' : `메모${annotations.length > 0 ? ` (${annotations.length})` : ''}`}
-                  </button>
-                );
-              })}
+            <div className="flex items-center border-b text-xs font-bold" style={{ borderColor: 'var(--border)' }}>
+              <div className="grid flex-1 grid-cols-3">
+                {(['TOC', 'LIBRARY', 'NOTES'] as const).map((t) => {
+                  const active = sidebarTab === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setSidebarTab(t)}
+                      className="border-b-2 py-2.5 transition"
+                      style={{
+                        borderColor: active ? 'var(--accent)' : 'transparent',
+                        color: active ? 'var(--accent)' : 'var(--muted)',
+                      }}
+                    >
+                      {t === 'TOC' ? '목차' : t === 'LIBRARY' ? '서재' : `메모${annotations.length > 0 ? ` (${annotations.length})` : ''}`}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="shrink-0 p-2.5 hover:opacity-75"
+                style={{ color: 'var(--muted)' }}
+                aria-label="사이드바 닫기"
+                title="목차 닫기"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
 
             <div className="geulsum-scroll flex-1 overflow-y-auto p-3">
@@ -393,7 +472,10 @@ export default function App() {
                           <li key={idx}>
                             <button
                               type="button"
-                              onClick={() => jumpToParagraph(entry.paragraphIndex)}
+                              onClick={() => {
+                                jumpToParagraph(entry.paragraphIndex);
+                                if (window.innerWidth < 1024) setSidebarOpen(false);
+                              }}
                               className="flex w-full items-center justify-between gap-2 rounded-lg border-l-2 px-2.5 py-2 text-left text-xs transition hover:opacity-85"
                               style={{
                                 paddingLeft: `${10 + Math.max(0, entry.level - 1) * 12}px`,
@@ -751,8 +833,8 @@ export default function App() {
 
       {/* Bottom Fixed Player Bar */}
       <footer
-        className="relative flex h-20 shrink-0 items-center justify-between gap-4 border-t px-5"
-        style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+        className="relative flex min-h-18 shrink-0 items-center justify-between gap-2 border-t px-3 py-2 sm:h-20 sm:gap-4 sm:px-5"
+        style={{ background: 'var(--surface)', borderColor: 'var(--border)', paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
       >
         {segments.length > 0 && (
           <input
@@ -765,7 +847,7 @@ export default function App() {
             aria-label="문장 진행률 이동"
           />
         )}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 shrink-0 items-center gap-2 sm:flex-1 sm:gap-3">
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
@@ -788,9 +870,9 @@ export default function App() {
                       : webSpeechClient.getResolvedVoiceName(currentSegment?.language ?? 'ko-KR', ttsSettings) ?? 'Web Speech TTS'}
             </span>
           </button>
-          <span className="truncate text-xs font-semibold" style={{ color: 'var(--muted)' }}>
-            {segments.length > 0 ? `${currentIndex + 1} / ${segments.length} 문장` : '0 문장'}
-            {currentSegment?.language === 'en-US' ? ' · EN' : ' · KO'}
+          <span className="whitespace-nowrap text-[11px] font-semibold tabular-nums sm:text-xs" style={{ color: 'var(--muted)' }}>
+            {segments.length > 0 ? `${currentIndex + 1}/${segments.length}` : '0/0'}
+            <span className="hidden sm:inline">{currentSegment?.language === 'en-US' ? ' · EN' : ' · KO'}</span>
           </span>
         </div>
 

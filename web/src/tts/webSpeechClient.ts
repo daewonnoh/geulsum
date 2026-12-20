@@ -6,7 +6,9 @@ export interface WebVoiceOption {
   localService: boolean;
 }
 
-function scoreVoice(voice: SpeechSynthesisVoice, targetLang: SpeechLanguage): number {
+const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+
+function scoreVoice(voice: SpeechSynthesisVoice, targetLang: SpeechLanguage, preferLocal = false): number {
   const name = voice.name.toLowerCase();
   const lang = voice.lang.toLowerCase();
   const targetPrefix = targetLang.slice(0, 2).toLowerCase();
@@ -17,6 +19,9 @@ function scoreVoice(voice: SpeechSynthesisVoice, targetLang: SpeechLanguage): nu
 
   // Exact locale match bonus (e.g., ko-KR over ko, en-US over en-GB)
   if (lang === targetLang.toLowerCase()) score += 20;
+
+  // On Android Chrome, local built-in voices are far less prone to synthesis-failed
+  if ((isAndroid || preferLocal) && voice.localService) score += 15;
 
   // Highest quality: Natural / Neural online voices (Edge/Chrome)
   if (/natural|neural|online/.test(name)) score += 100;
@@ -37,11 +42,35 @@ function scoreVoice(voice: SpeechSynthesisVoice, targetLang: SpeechLanguage): nu
   return score;
 }
 
+function splitLongText(text: string, maxLen = 180): string[] {
+  const clean = text.trim();
+  if (clean.length <= maxLen) return [clean];
+  const chunks: string[] = [];
+  let rest = clean;
+  while (rest.length > maxLen) {
+    let splitAt = -1;
+    for (const sep of ['. ', '! ', '? ', ', ', '; ', ' ']) {
+      const idx = rest.lastIndexOf(sep, maxLen);
+      if (idx >= Math.floor(maxLen * 0.4)) {
+        splitAt = idx + sep.length;
+        break;
+      }
+    }
+    if (splitAt <= 0) splitAt = maxLen;
+    const part = rest.slice(0, splitAt).trim();
+    if (part) chunks.push(part);
+    rest = rest.slice(splitAt).trim();
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
 class WebSpeechTtsClient {
   private currentUtterance: SpeechSynthesisUtterance | null = null;
   private sessionId = 0;
   private voicesPromise: Promise<SpeechSynthesisVoice[]> | null = null;
   private startTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastLang: SpeechLanguage | null = null;
 
   isSupported(): boolean {
     return typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -77,7 +106,6 @@ class WebSpeechTtsClient {
       };
       const timer = setTimeout(finish, timeoutMs);
       window.speechSynthesis.addEventListener('voiceschanged', onChanged);
-      // Trigger lazy load
       window.speechSynthesis.getVoices();
     });
 
@@ -102,12 +130,13 @@ class WebSpeechTtsClient {
     voices: SpeechSynthesisVoice[],
     language: SpeechLanguage,
     settings: TtsSettings,
+    preferLocal = false,
   ): SpeechSynthesisVoice | null {
     if (voices.length === 0) return null;
 
     const targetLang = settings.autoSwitchLanguage ? language : 'ko-KR';
     const preferredName = targetLang === 'en-US' ? settings.englishVoiceName : settings.koreanVoiceName;
-    if (preferredName) {
+    if (preferredName && !preferLocal) {
       const exact = voices.find((v) => v.name === preferredName);
       if (exact) return exact;
     }
@@ -115,7 +144,7 @@ class WebSpeechTtsClient {
     let best: SpeechSynthesisVoice | null = null;
     let bestScore = -1;
     for (const v of voices) {
-      const s = scoreVoice(v, targetLang);
+      const s = scoreVoice(v, targetLang, preferLocal);
       if (s > bestScore) {
         bestScore = s;
         best = v;
@@ -150,40 +179,77 @@ class WebSpeechTtsClient {
     }
 
     const wasBusy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+    const langChanged = this.lastLang !== null && this.lastLang !== language;
+    this.lastLang = language;
+
     this.stop();
     const mySession = this.sessionId;
+    const chunks = splitLongText(text, 180);
 
-    const run = async () => {
+    const speakChunkAt = async (chunkIdx: number, attempt: number) => {
+      if (this.sessionId !== mySession) return;
+      const chunkText = chunks[chunkIdx];
+      if (!chunkText) {
+        onEnd();
+        return;
+      }
+
       const voices = await this.ensureVoicesLoaded(550);
       if (this.sessionId !== mySession) return;
 
-      const utterance = new SpeechSynthesisUtterance(text);
-      const targetLang = settings.autoSwitchLanguage ? language : 'ko-KR';
-      utterance.lang = targetLang;
+      const utterance = new SpeechSynthesisUtterance(chunkText);
+      const targetLang: SpeechLanguage = settings.autoSwitchLanguage ? language : 'ko-KR';
+      utterance.lang = attempt >= 2 ? 'ko-KR' : targetLang;
       utterance.rate = Math.max(0.5, Math.min(2.5, settings.speechRate));
       utterance.volume = Math.max(0, Math.min(1, settings.volume));
       utterance.pitch =
-        isFootnote && settings.distinctFootnoteTone
+        attempt === 0 && isFootnote && settings.distinctFootnoteTone
           ? Math.max(0.6, Math.min(1.5, settings.pitch * 0.92))
-          : Math.max(0.6, Math.min(1.5, settings.pitch));
+          : 1.0;
 
-      const voice = this.pickVoice(voices, language, settings);
-      if (voice) {
-        utterance.voice = voice;
-        // Align lang with the selected voice to prevent Chrome fallback glitches
-        utterance.lang = voice.lang || targetLang;
+      if (attempt === 0) {
+        const voice = this.pickVoice(voices, language, settings, false);
+        if (voice) {
+          utterance.voice = voice;
+          utterance.lang = voice.lang || targetLang;
+        }
+      } else if (attempt === 1) {
+        // Fallback: prefer local built-in voice with neutral pitch
+        const localVoice = this.pickVoice(voices, language, settings, true);
+        if (localVoice && localVoice.localService) {
+          utterance.voice = localVoice;
+          utterance.lang = localVoice.lang || targetLang;
+        }
       }
+      // attempt === 2: leave voice unset (system default) with lang ko-KR
 
       utterance.onend = () => {
         if (this.sessionId !== mySession) return;
         this.currentUtterance = null;
-        onEnd();
+        if (chunkIdx + 1 < chunks.length) {
+          void speakChunkAt(chunkIdx + 1, 0);
+        } else {
+          onEnd();
+        }
       };
+
       utterance.onerror = (e) => {
         if (this.sessionId !== mySession) return;
         this.currentUtterance = null;
         if (e.error === 'interrupted' || e.error === 'canceled') return;
-        onError(`음성 재생 오류: ${e.error}`);
+
+        // Automatic fallback retries on synthesis-failed / voice errors
+        if (attempt < 2) {
+          this.startTimer = setTimeout(() => {
+            this.startTimer = null;
+            void speakChunkAt(chunkIdx, attempt + 1);
+          }, 120);
+          return;
+        }
+
+        onError(
+          '브라우저 기본 음성 합성에 실패했습니다. 설정에서 다른 성우를 선택하거나 Supertonic 3·2(오프라인)를 이용해 주세요.',
+        );
       };
 
       this.currentUtterance = utterance;
@@ -193,14 +259,14 @@ class WebSpeechTtsClient {
       window.speechSynthesis.speak(utterance);
     };
 
-    // Chrome bug workaround: avoid calling speak() on the exact same tick as cancel()
-    if (wasBusy) {
+    const delayMs = langChanged ? 150 : wasBusy ? 50 : 0;
+    if (delayMs > 0) {
       this.startTimer = setTimeout(() => {
         this.startTimer = null;
-        void run();
-      }, 40);
+        void speakChunkAt(0, 0);
+      }, delayMs);
     } else {
-      void run();
+      void speakChunkAt(0, 0);
     }
   }
 }

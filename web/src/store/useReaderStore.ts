@@ -331,7 +331,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     themeMode: 'SEPIA',
     fontSizePx: 16,
     sidebarTab: 'TOC',
-    sidebarOpen: true,
+    sidebarOpen: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
     settingsOpen: false,
     activeFootnotePopup: null,
 
