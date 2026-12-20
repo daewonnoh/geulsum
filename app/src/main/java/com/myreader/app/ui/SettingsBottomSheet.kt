@@ -775,6 +775,161 @@ private fun VoiceAndEngineTab(
         }
     }
 
+    // 설치된 오프라인 모델(Supertonic 3 / 2) 용량 확인 및 바로 삭제 카드
+    var deleteConfirmTarget by remember { mutableStateOf<String?>(null) }
+    if (supertonicModelState.isInstalled || supertonic2ModelState.isInstalled) {
+        val totalInstalledMb = (if (supertonicModelState.isInstalled) supertonicModelState.installedSizeMb else 0) +
+            (if (supertonic2ModelState.isInstalled) supertonic2ModelState.installedSizeMb else 0)
+        SettingsSectionCard(
+            title = "오프라인 모델 관리",
+            icon = Icons.Default.DeleteOutline,
+            badgeText = "${totalInstalledMb}MB 사용 중"
+        ) {
+            if (supertonicModelState.isInstalled && supertonic2ModelState.isInstalled) {
+                Text(
+                    text = "Supertonic 3가 설치되어 있어 구버전 Supertonic 2를 삭제하면 저장 공간을 확보할 수 있습니다.",
+                    fontSize = 11.5.sp,
+                    color = palette.accent,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+            if (supertonicModelState.isInstalled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.divider, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Supertonic 3",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.ink
+                        )
+                        Text(
+                            text = "약 ${supertonicModelState.installedSizeMb}MB · 오프라인 10성우",
+                            fontSize = 11.sp,
+                            color = palette.mutedInk
+                        )
+                    }
+                    TextButton(onClick = { deleteConfirmTarget = SupertonicOnnxTtsClient.ENGINE_PACKAGE }) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Supertonic 3 삭제",
+                            tint = Color(0xFFDC2626),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("삭제", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                    }
+                }
+            }
+            if (supertonicModelState.isInstalled && supertonic2ModelState.isInstalled) {
+                Spacer(Modifier.height(8.dp))
+            }
+            if (supertonic2ModelState.isInstalled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.divider, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Supertonic 2 (구버전)",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.ink
+                        )
+                        Text(
+                            text = "약 ${supertonic2ModelState.installedSizeMb}MB · 경량 오프라인 10성우",
+                            fontSize = 11.sp,
+                            color = palette.mutedInk
+                        )
+                    }
+                    TextButton(onClick = { deleteConfirmTarget = SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2 }) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Supertonic 2 삭제",
+                            tint = Color(0xFFDC2626),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("삭제", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                    }
+                }
+            }
+        }
+    }
+
+    if (deleteConfirmTarget != null) {
+        val target = deleteConfirmTarget!!
+        val isV2 = target == SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2
+        val targetName = if (isV2) "Supertonic 2" else "Supertonic 3"
+        val sizeMb = if (isV2) supertonic2ModelState.installedSizeMb else supertonicModelState.installedSizeMb
+        AlertDialog(
+            onDismissRequest = { deleteConfirmTarget = null },
+            title = { Text("$targetName 모델 삭제", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "$targetName 오프라인 모델(약 ${sizeMb}MB)을 기기에서 삭제할까요? 필요하면 나중에 다시 내려받을 수 있습니다.",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    onClick = {
+                        if (isV2) {
+                            onDeleteSupertonic2()
+                            if (activeEnginePkg == SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2) {
+                                val fallback = if (supertonicModelState.isInstalled) {
+                                    SupertonicOnnxTtsClient.ENGINE_PACKAGE
+                                } else {
+                                    EdgeNeuralTtsClient.ENGINE_PACKAGE
+                                }
+                                onUpdateTts {
+                                    it.copy(
+                                        enginePackage = fallback,
+                                        koreanVoiceName = null,
+                                        englishVoiceName = null
+                                    )
+                                }
+                            }
+                        } else {
+                            onDeleteSupertonic()
+                            if (activeEnginePkg == SupertonicOnnxTtsClient.ENGINE_PACKAGE) {
+                                val fallback = if (supertonic2ModelState.isInstalled) {
+                                    SupertonicOnnxTtsClient.ENGINE_PACKAGE_V2
+                                } else {
+                                    EdgeNeuralTtsClient.ENGINE_PACKAGE
+                                }
+                                onUpdateTts {
+                                    it.copy(
+                                        enginePackage = fallback,
+                                        koreanVoiceName = null,
+                                        englishVoiceName = null
+                                    )
+                                }
+                            }
+                        }
+                        deleteConfirmTarget = null
+                    }
+                ) { Text("삭제") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmTarget = null }) { Text("취소") }
+            }
+        )
+    }
+
     // 음성 엔진 전체 선택 다이얼로그 (시안 2 컬러 알약 태그형)
     if (showEnginePickerDialog) {
         var advancedExpanded by remember(activeEnginePkg) {
