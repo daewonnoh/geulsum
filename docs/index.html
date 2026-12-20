@@ -1042,7 +1042,7 @@
         <img src="assets/icon.png" alt="글숨 앱 아이콘" class="hero-icon" />
       </div>
       <div>
-        <span class="badge" id="version-badge">웹 · Android 무료 학술 논문 음성 리더</span>
+        <span class="badge" id="version-badge">무료 문서 낭독 앱 · 웹</span>
       </div>
       <h1>글숨</h1>
       <div class="slogan">논문과 책을 소리 내어 읽습니다.</div>
@@ -1501,9 +1501,6 @@
           return sum + apks.reduce((s, a) => s + (a.download_count || 0), 0);
         }, 0);
 
-        if (tag && badge) {
-          badge.textContent = "최신 버전 " + tag + " · 웹 & Android";
-        }
         if (apk && apk.browser_download_url && btn) {
           btn.href = apk.browser_download_url;
         }
