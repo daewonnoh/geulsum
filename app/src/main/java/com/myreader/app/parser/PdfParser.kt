@@ -4,7 +4,16 @@ import com.myreader.app.model.CropMargins
 import com.myreader.app.model.FootnoteRef
 import com.myreader.app.model.ParsedDocument
 import com.myreader.app.model.TextRect
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine
+import com.tom_roush.pdfbox.contentstream.operator.DrawObject
+import com.tom_roush.pdfbox.contentstream.operator.state.Concatenate
+import com.tom_roush.pdfbox.contentstream.operator.state.Restore
+import com.tom_roush.pdfbox.contentstream.operator.state.Save
+import com.tom_roush.pdfbox.contentstream.operator.state.SetGraphicsStateParameters
+import com.tom_roush.pdfbox.contentstream.operator.state.SetMatrix
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import java.io.File
@@ -21,6 +30,7 @@ object PdfParser {
     data class ParseResultWithQuality(
         val document: ParsedDocument,
         val pagesLines: List<List<PdfLineInfo>> = emptyList(),
+        val pagesImageRects: List<List<TextRect>> = emptyList(),
         val totalGlyphs: Int,
         val corruptedGlyphs: Int,
         val rareUnicodeCount: Int = 0,
@@ -35,12 +45,12 @@ object PdfParser {
                 val avgCharsPerPage = totalChars.toFloat() / pages.toFloat()
                 // 1. 스캔 PDF (텍스트 레이어가 거의 없음)
                 if (avgCharsPerPage < 35f) return true
-                // 2. 폰트 ToUnicode CMap 손상 글리프 비율이 2.5% 이상
+                // 2. 실제로 글리프가 손상된 줄이 1줄 이상 있으면 하이브리드 OCR 복원 (정상 줄은 유지)
+                if (riskyLineCount >= 1) return true
+                // 3. 폰트 ToUnicode CMap 손상 글리프 비율이 2.5% 이상
                 if (totalGlyphs >= 30 && (corruptedGlyphs.toFloat() / totalGlyphs.toFloat()) >= 0.025f) return true
-                // 3. 희귀 비한글/비라틴 깨진 유니코드 블록(Ⳓ, ᣪ, ጦ 등)이 3회 이상 출현
+                // 4. 희귀 비한글/비라틴 깨진 유니코드 블록(Ⳓ, ᣪ, ጦ 등)이 3회 이상 출현
                 if (rareUnicodeCount >= 3) return true
-                // 4. 비표준 한컴 폰트(*신명, *한양, *HCI, RKSJ 등)가 2줄 이상 사용된 경우 하이브리드 복원
-                if (riskyLineCount >= 2) return true
                 // 5. 한컴 한글 특수 CMap 폰트 + 비정상 1글자 한글 끊김 과다
                 if (hasRiskyKoreanCmapFont && hasExcessiveIsolatedHangul(allText)) return true
                 return false
@@ -100,6 +110,7 @@ object PdfParser {
     ): ParseResultWithQuality {
         val pageCount = pdDoc.numberOfPages
         val allPagesLines = ArrayList<List<PdfLineInfo>>(pageCount)
+        val allPagesImageRects = ArrayList<List<TextRect>>(pageCount)
         var totalGlyphs = 0
         var corruptedGlyphs = 0
         var rareUnicodeCount = 0
@@ -122,6 +133,10 @@ object PdfParser {
             rareUnicodeCount += collector.rareUnicodeCount
             if (collector.hasRiskyKoreanCmapFont) hasRiskyKoreanCmapFont = true
             allPagesLines.add(mergeLineFragments(collector.lines))
+
+            val imgCollector = ImageRectCollector(pageIndex, pageWidth, pageHeight)
+            runCatching { imgCollector.processPage(page) }
+            allPagesImageRects.add(imgCollector.rects)
         }
 
         val doc = PdfLayoutAnalyzer.analyze(
@@ -135,6 +150,7 @@ object PdfParser {
         return ParseResultWithQuality(
             document = doc,
             pagesLines = allPagesLines,
+            pagesImageRects = allPagesImageRects,
             totalGlyphs = totalGlyphs,
             corruptedGlyphs = corruptedGlyphs,
             rareUnicodeCount = rareUnicodeCount,
@@ -226,7 +242,9 @@ object PdfParser {
 
         override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
             if (textPositions.isNullOrEmpty()) return
-            var lineHasRiskyFont = false
+            var lineSevereBad = 0
+            var linePuaCount = 0
+            var lineNonSpace = 0
             for (tp in textPositions) {
                 totalGlyphs++
                 val fontName = runCatching { tp.font?.name.orEmpty() }.getOrDefault("")
@@ -235,21 +253,40 @@ object PdfParser {
                     fontName.contains("RKSJ", ignoreCase = true) ||
                     fontName.contains("KSCms-UHC", ignoreCase = true)
                 ) {
+                    // 폰트 이름만으로 바로 hasRiskyFont를 켜지 않고, 실제 깨짐 통계 보조용으로만 기록
                     hasRiskyKoreanCmapFont = true
-                    lineHasRiskyFont = true
                 }
                 val u = tp.unicode
-                if (u.isNullOrEmpty() || u.any { it == '\uFFFD' || it in '\uE000'..'\uF8FF' || it.code < 0x20 }) {
-                    corruptedGlyphs++
-                    lineHasRiskyFont = true
-                } else if (u.any { isRareCorruptedScript(it) }) {
-                    rareUnicodeCount++
-                    corruptedGlyphs++
-                    lineHasRiskyFont = true
+                if (!u.isNullOrBlank()) {
+                    lineNonSpace += u.length
+                }
+                when {
+                    u.isNullOrEmpty() || u.any { it == '\uFFFD' || it.code < 0x20 } -> {
+                        corruptedGlyphs++
+                        lineSevereBad++
+                    }
+                    u.any { isRareCorruptedScript(it) } -> {
+                        rareUnicodeCount++
+                        corruptedGlyphs++
+                        lineSevereBad++
+                    }
+                    u.any { it in '\uE000'..'\uF8FF' } -> {
+                        // 머리글 구분자 같은 장식용 PUA 1~2자는 정상 줄로 유지 (과다할 때만 손상 판정)
+                        linePuaCount++
+                    }
                 }
             }
+            val lineHasRiskyFont = isLineActuallyCorrupted(
+                severeBadCount = lineSevereBad,
+                puaCount = linePuaCount,
+                nonSpaceLen = lineNonSpace
+            )
             val normalizedRaw = text?.let { Normalizer.normalize(it, Normalizer.Form.NFC) }?.trim() ?: return
-            val raw = normalizedRaw.replace(Regex("[\\u0000-\\u001F\\uFFFD\\uE000-\\uF8FF]"), "").trim()
+            val raw = normalizedRaw
+                .replace(Regex("[\\uE000-\\uF8FF]"), " ")
+                .replace(Regex("[\\u0000-\\u001F\\uFFFD]"), "")
+                .replace(Regex("\\s{2,}"), " ")
+                .trim()
             if (raw.isEmpty()) return
 
             val validPositions = textPositions.filter { !it.unicode.isNullOrBlank() }
@@ -348,8 +385,74 @@ object PdfParser {
 
         private fun isRareCorruptedScript(ch: Char): Boolean {
             val code = ch.code
-            // 콥트, 에티오피아, 캐나다 원주민 음절, 타이, 티베트 등 한·영 학술 PDF에서 깨진 CMap으로 자주 나오는 블록
-            return code in 0x1200..0x19FF || code in 0x2C80..0x2CFF
+            // 콥트, 에티오피아, 캐나다 원주민 음절, 타이, 티베트, 확장 그리스/발음기호 등 깨진 CMap 블록
+            return code in 0x1200..0x19FF ||
+                code in 0x1D00..0x1FFF ||
+                code in 0x2C80..0x2CFF ||
+                code in 0x2E80..0x2FDF
+        }
+    }
+
+    internal fun isLineActuallyCorrupted(
+        severeBadCount: Int,
+        puaCount: Int,
+        nonSpaceLen: Int
+    ): Boolean {
+        val safeLen = nonSpaceLen.coerceAtLeast(1).toFloat()
+        if (severeBadCount >= 2) return true
+        if (severeBadCount >= 1 && (severeBadCount.toFloat() / safeLen) >= 0.15f) return true
+        if (puaCount >= 3 && (puaCount.toFloat() / safeLen) >= 0.25f) return true
+        return false
+    }
+
+    /**
+     * 페이지 내 삽입된 래스터 이미지(PDImageXObject)의 정규화 바운딩 박스(0..1, top-down)를 수집합니다.
+     * 하이브리드 OCR에서 신문 기사/도표 이미지 내부 텍스트가 본문으로 유입되는 것을 차단할 때 사용됩니다.
+     */
+    private class ImageRectCollector(
+        private val pageIndex: Int,
+        private val pageWidth: Float,
+        private val pageHeight: Float
+    ) : PDFStreamEngine() {
+        val rects = mutableListOf<TextRect>()
+
+        init {
+            addOperator(Concatenate())
+            addOperator(DrawObject())
+            addOperator(SetGraphicsStateParameters())
+            addOperator(Save())
+            addOperator(Restore())
+            addOperator(SetMatrix())
+        }
+
+        override fun processOperator(
+            operator: com.tom_roush.pdfbox.contentstream.operator.Operator,
+            operands: MutableList<com.tom_roush.pdfbox.cos.COSBase>
+        ) {
+            if (operator.name == "Do" && operands.size == 1) {
+                val objName = operands[0] as? COSName
+                if (objName != null) {
+                    val xobj = runCatching { resources?.getXObject(objName) }.getOrNull()
+                    if (xobj is PDImageXObject) {
+                        val ctm = graphicsState.currentTransformationMatrix
+                        val x0 = ctm.translateX
+                        val w = kotlin.math.abs(ctm.scalingFactorX)
+                        val h = kotlin.math.abs(ctm.scalingFactorY)
+                        val yBottom = ctm.translateY
+                        val yTop = yBottom + h
+
+                        val left = (x0 / pageWidth).coerceIn(0f, 1f)
+                        val right = ((x0 + w) / pageWidth).coerceIn(0f, 1f)
+                        val top = ((pageHeight - yTop) / pageHeight).coerceIn(0f, 1f)
+                        val bottom = ((pageHeight - yBottom) / pageHeight).coerceIn(0f, 1f)
+                        if (right - left >= 0.05f && bottom - top >= 0.03f) {
+                            rects.add(TextRect(pageIndex, left, top, right, bottom))
+                        }
+                        return
+                    }
+                }
+            }
+            super.processOperator(operator, operands)
         }
     }
 }

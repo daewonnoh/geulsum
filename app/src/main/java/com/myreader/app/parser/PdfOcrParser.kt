@@ -48,6 +48,7 @@ object PdfOcrParser {
         documentId: String,
         title: String,
         pdfBoxPagesLines: List<List<PdfLineInfo>>?,
+        pagesImageRects: List<List<TextRect>>? = null,
         cropMargins: CropMargins = CropMargins(),
         onProgress: (currentPage: Int, totalPages: Int) -> Unit = { _, _ -> }
     ): ParsedDocument = withContext(Dispatchers.IO) {
@@ -165,10 +166,11 @@ object PdfOcrParser {
                         bmp.recycle()
                     }
                     val mergedOcrLines = PdfParser.mergeLineFragments(pageLines)
+                    val pageImgRects = pagesImageRects?.getOrNull(pageIndex).orEmpty()
                     if (boxLines != null && boxLines.isNotEmpty() && pageCharCount >= 35) {
-                        allPagesLines.add(mergeBoxAndOcrLines(boxLines, mergedOcrLines))
+                        allPagesLines.add(mergeBoxAndOcrLines(boxLines, mergedOcrLines, pageImgRects))
                     } else {
-                        allPagesLines.add(mergedOcrLines)
+                        allPagesLines.add(mergedOcrLines.filterNot { isLikelyOcrGarbage(it.text) })
                     }
                 }
             }
@@ -191,7 +193,8 @@ object PdfOcrParser {
      */
     internal fun mergeBoxAndOcrLines(
         boxLines: List<PdfLineInfo>,
-        ocrLines: List<PdfLineInfo>
+        ocrLines: List<PdfLineInfo>,
+        imageRects: List<TextRect> = emptyList()
     ): List<PdfLineInfo> {
         if (ocrLines.isEmpty()) return boxLines
         val result = mutableListOf<PdfLineInfo>()
@@ -231,13 +234,62 @@ object PdfOcrParser {
                 }
             }
         }
-        // PDFBox에서 완전히 누락된 줄(예: 제목이 아예 디코딩 안 된 경우)은 OCR에서 추가
+        // PDFBox에서 완전히 누락된 줄이라도 이미지 영역 내부이거나 가비지 OCR 텍스트면 제외
         ocrLines.forEachIndexed { idx, oLine ->
-            if (!usedOcr[idx] && oLine.text.isNotBlank()) {
+            if (!usedOcr[idx] &&
+                oLine.text.isNotBlank() &&
+                !isInsideImageRects(oLine, imageRects) &&
+                !isLikelyOcrGarbage(oLine.text)
+            ) {
                 result.add(oLine)
             }
         }
         return result
+    }
+
+    internal fun isInsideImageRects(line: PdfLineInfo, imageRects: List<TextRect>): Boolean {
+        if (imageRects.isEmpty()) return false
+        val lineArea = ((line.right - line.left).coerceAtLeast(0.001f)) *
+            ((line.bottom - line.top).coerceAtLeast(0.001f))
+        for (img in imageRects) {
+            val interL = maxOf(line.left, img.left)
+            val interT = maxOf(line.top, img.top)
+            val interR = minOf(line.right, img.right)
+            val interB = minOf(line.bottom, img.bottom)
+            if (interR > interL && interB > interT) {
+                val interArea = (interR - interL) * (interB - interT)
+                if (interArea / lineArea >= 0.40f) return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * 옛날 세로쓰기 신문 스캔/도표 이미지에서 OCR이 만들어내는 깨진 문자열을 감지합니다.
+     * 예: "E교피. 엔당 슬R#들도 #H)의 3화...", "#다 이였의 #m은", "r로 보른(파<스", "pARobo"
+     */
+    internal fun isLikelyOcrGarbage(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return true
+        // <그림 1>, <표 2>, <국문초록> 등 정상 꺾쇠 캡션은 제거한 뒤 기호 오염도를 계산
+        val sanitized = trimmed.replace(Regex("<(?:그림|표|도표|국문\\s*초록|영문\\s*초록|초록|Figure|Fig\\.|Table)[^>]{0,20}>", RegexOption.IGNORE_CASE), "")
+        val weirdSymbolCount = sanitized.count { it in "#<>\\|~^_`" }
+        if (weirdSymbolCount >= 2) return true
+        if (sanitized.startsWith("#") || (sanitized.startsWith("<") && weirdSymbolCount >= 1 && sanitized.length <= 20)) {
+            return true
+        }
+        val tokens = sanitized.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return true
+        val mixedGarbageTokens = tokens.count { tok ->
+            val hasHangul = tok.any { it in '\uAC00'..'\uD7A3' }
+            val hasAsciiLetter = tok.any { it in 'A'..'Z' || it in 'a'..'z' }
+            val hasWeirdSym = tok.any { it in "#<>]|[" }
+            (hasWeirdSym && (hasHangul || hasAsciiLetter)) ||
+                (hasHangul && tok.count { it in 'A'..'Z' } >= 1 && tok.length <= 4 && tok.any { it in "#<>)]" })
+        }
+        if (mixedGarbageTokens >= 2) return true
+        if (tokens.size <= 3 && mixedGarbageTokens >= 1) return true
+        return false
     }
 
     internal fun correctOcrEnglishTokens(ocrText: String, boxText: String): String {
