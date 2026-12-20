@@ -7,6 +7,8 @@ enum class DocumentFormat {
     DOCX,
     HWPX,
     EPUB,
+    MARKDOWN,
+    TXT,
     SAMPLE
 }
 

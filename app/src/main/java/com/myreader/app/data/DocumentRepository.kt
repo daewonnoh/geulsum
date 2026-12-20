@@ -12,6 +12,7 @@ import com.myreader.app.model.TocEntry
 import com.myreader.app.parser.DocxParser
 import com.myreader.app.parser.EpubParser
 import com.myreader.app.parser.HwpxParser
+import com.myreader.app.parser.MarkdownTxtParser
 import com.myreader.app.parser.PdfOcrParser
 import com.myreader.app.parser.PdfParser
 import com.myreader.app.parser.SamplePaperProvider
@@ -63,6 +64,8 @@ class DocumentRepository(
             val mimeType = context.contentResolver.getType(uri)?.lowercase().orEmpty()
             val lowerName = displayName.lowercase()
             val format = when {
+                lowerName.endsWith(".md") || lowerName.endsWith(".markdown") || mimeType.contains("markdown") -> DocumentFormat.MARKDOWN
+                lowerName.endsWith(".txt") || mimeType == "text/plain" -> DocumentFormat.TXT
                 lowerName.endsWith(".epub") || mimeType.contains("epub") -> DocumentFormat.EPUB
                 lowerName.endsWith(".hwpx") || mimeType.contains("hwpx") || mimeType.contains("hwp+zip") -> DocumentFormat.HWPX
                 lowerName.endsWith(".hwp") -> throw IllegalArgumentException(
@@ -70,7 +73,7 @@ class DocumentRepository(
                 )
                 lowerName.endsWith(".docx") || mimeType.contains("wordprocessingml") -> DocumentFormat.DOCX
                 lowerName.endsWith(".pdf") || mimeType.contains("pdf") -> DocumentFormat.PDF
-                else -> throw IllegalArgumentException("PDF, DOCX, HWPX 또는 EPUB 파일만 지원합니다: $displayName")
+                else -> throw IllegalArgumentException("PDF, DOCX, HWPX, EPUB, MD 또는 TXT 파일만 지원합니다: $displayName")
             }
 
             val docId = UUID.randomUUID().toString()
@@ -80,6 +83,8 @@ class DocumentRepository(
                 DocumentFormat.DOCX -> "docx"
                 DocumentFormat.HWPX -> "hwpx"
                 DocumentFormat.EPUB -> "epub"
+                DocumentFormat.MARKDOWN -> "md"
+                DocumentFormat.TXT -> "txt"
                 DocumentFormat.SAMPLE -> "txt"
             }
             val destFile = File(docsDir, "$docId.$ext")
@@ -248,6 +253,9 @@ class DocumentRepository(
             }
             DocumentFormat.EPUB -> file.inputStream().use {
                 EpubParser.parse(it, docId, title, file.absolutePath)
+            }
+            DocumentFormat.MARKDOWN, DocumentFormat.TXT -> file.inputStream().use {
+                MarkdownTxtParser.parse(it, docId, title, format, file.absolutePath)
             }
             DocumentFormat.PDF -> PdfParser.parse(file, docId, title, cropMargins)
             DocumentFormat.SAMPLE -> SamplePaperProvider.createSamplePaper()

@@ -320,7 +320,9 @@ fun ReaderScreen(
                         if (document.format == DocumentFormat.PDF ||
                             document.format == DocumentFormat.DOCX ||
                             document.format == DocumentFormat.HWPX ||
-                            document.format == DocumentFormat.EPUB
+                            document.format == DocumentFormat.EPUB ||
+                            document.format == DocumentFormat.MARKDOWN ||
+                            document.format == DocumentFormat.TXT
                         ) {
                             Surface(
                                 onClick = onToggleViewMode,
@@ -594,7 +596,9 @@ fun ReaderScreen(
                     } else if (viewMode == ReaderViewMode.ORIGINAL &&
                         (document.format == DocumentFormat.DOCX ||
                             document.format == DocumentFormat.HWPX ||
-                            document.format == DocumentFormat.EPUB)
+                            document.format == DocumentFormat.EPUB ||
+                            document.format == DocumentFormat.MARKDOWN ||
+                            document.format == DocumentFormat.TXT)
                     ) {
                         DocxOriginalView(
                             document = document,

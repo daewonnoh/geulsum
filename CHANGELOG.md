@@ -5,6 +5,9 @@
 ## [v0.9.32] - 2026-12-20
 - **고해상도 리마스터 앱 아이콘 적용**: `512×512` 리마스터 원본 기반으로 안드로이드 `mipmap`(mdpi~xxxhdpi), 공식 페이지(`docs/assets/icon.png`), 글숨 웹(`web/public/icon.png`) 아이콘 일괄 갱신 (글숨 Web `v0.0.5`)
 
+## [v0.9.36] - 2026-12-21
+- **Markdown(`.md`, `.markdown`) 및 텍스트(`.txt`) 지원 추가**: 외부 라이브러리 없이(+0KB) 순수 Kotlin `MarkdownTxtParser`를 추가해 UTF-8/CP949 자동 감지, YAML Frontmatter 제외 및 제목 추출, `#` 목차, `[^1]` 각주 3모드 연동, 인라인 마크다운 기호 정제, 리치 HTML 원본 뷰(`DocxOriginalView`) 지원
+
 ## [v0.9.35] - 2026-12-20
 - **국내 학술 PDF 하이브리드 OCR 정밀화**: 폰트 이름(`*`, `RKSJ`, `KSCms-UHC`)만으로 정상 본문을 위험 줄로 오판하던 문제를 수정해 **실제로 글리프가 손상된 줄만 OCR로 복원** (정상 본문·한자·캡션 100% 원문 유지, 처리 속도 대폭 향상)
 - **PDF 삽입 이미지 내부 OCR 노이즈 차단**: `PDFStreamEngine`으로 페이지 내 삽입 이미지(`PDImageXObject`) 영역을 추출해 옛날 신문 기사/도표 이미지 속 깨진 OCR 텍스트가 본문에 섞이는 현상을 원천 차단

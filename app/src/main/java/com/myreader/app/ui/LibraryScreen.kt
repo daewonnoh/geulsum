@@ -173,7 +173,7 @@ fun LibraryScreen(
                 containerColor = palette.accent,
                 contentColor = palette.onAccent,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("PDF · DOCX · HWPX · EPUB 불러오기", fontWeight = FontWeight.SemiBold) }
+                text = { Text("PDF · DOCX · HWPX · EPUB · MD · TXT", fontWeight = FontWeight.SemiBold) }
             )
         }
     ) { innerPadding ->
@@ -312,7 +312,7 @@ private fun DocumentCard(
                     Icon(
                         imageVector = when (format) {
                             DocumentFormat.PDF -> Icons.Default.PictureAsPdf
-                            DocumentFormat.DOCX, DocumentFormat.HWPX -> Icons.Default.Description
+                            DocumentFormat.DOCX, DocumentFormat.HWPX, DocumentFormat.MARKDOWN, DocumentFormat.TXT -> Icons.Default.Description
                             DocumentFormat.EPUB -> Icons.Default.MenuBook
                             DocumentFormat.SAMPLE -> Icons.Default.Headphones
                         },
@@ -335,6 +335,8 @@ private fun DocumentCard(
                                     DocumentFormat.DOCX -> "DOCX"
                                     DocumentFormat.HWPX -> "HWPX"
                                     DocumentFormat.EPUB -> "EPUB · ${doc.pageCount}장"
+                                    DocumentFormat.MARKDOWN -> "MD"
+                                    DocumentFormat.TXT -> "TXT"
                                     DocumentFormat.SAMPLE -> "체험 샘플"
                                 },
                                 color = palette.accent,
