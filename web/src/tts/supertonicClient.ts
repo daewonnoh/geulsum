@@ -1,6 +1,6 @@
 import * as ort from 'onnxruntime-web';
 import type { SpeechLanguage } from '../types/document';
-import { supertonicModelStore } from './supertonicModelStore';
+import { supertonicModelStore, supertonic2ModelStore, type SupertonicModelStore } from './supertonicModelStore';
 
 const DEFAULT_FLOW_STEPS = 5;
 const VALID_VOICES = new Set(['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5']);
@@ -115,6 +115,7 @@ export function encodeWav16BitMono(samples: Float32Array, sampleRate: number): B
 }
 
 class SupertonicOnnxWebClient {
+  private readonly modelStore: SupertonicModelStore;
   private dpSession: ort.InferenceSession | null = null;
   private textEncSession: ort.InferenceSession | null = null;
   private vectorEstSession: ort.InferenceSession | null = null;
@@ -130,6 +131,10 @@ class SupertonicOnnxWebClient {
   private latentDim = 24;
   public activeBackend: 'webgpu' | 'wasm' | null = null;
 
+  constructor(modelStore: SupertonicModelStore) {
+    this.modelStore = modelStore;
+  }
+
   private async ensureInitialized(): Promise<void> {
     if (this.dpSession && this.textEncSession && this.vectorEstSession && this.vocoderSession && this.unicodeIndexer) {
       return;
@@ -137,13 +142,13 @@ class SupertonicOnnxWebClient {
     if (this.initPromise) return this.initPromise;
 
     this.initPromise = (async () => {
-      const cfg = JSON.parse(await supertonicModelStore.readFileText('onnx/tts.json'));
+      const cfg = JSON.parse(await this.modelStore.readFileText('onnx/tts.json'));
       this.sampleRate = cfg?.ae?.sample_rate ?? 44100;
       this.baseChunkSize = cfg?.ae?.base_chunk_size ?? 512;
       this.chunkCompressFactor = cfg?.ttl?.chunk_compress_factor ?? 6;
       this.latentDim = cfg?.ttl?.latent_dim ?? 24;
 
-      this.unicodeIndexer = JSON.parse(await supertonicModelStore.readFileText('onnx/unicode_indexer.json'));
+      this.unicodeIndexer = JSON.parse(await this.modelStore.readFileText('onnx/unicode_indexer.json'));
 
       const executionProviders: ort.InferenceSession.ExecutionProviderConfig[] =
         typeof navigator !== 'undefined' && 'gpu' in navigator ? ['webgpu', 'wasm'] : ['wasm'];
@@ -151,10 +156,10 @@ class SupertonicOnnxWebClient {
       const opts: ort.InferenceSession.SessionOptions = { executionProviders };
 
       const [dpBytes, teBytes, veBytes, vocBytes] = await Promise.all([
-        supertonicModelStore.readFileBytes('onnx/duration_predictor.onnx'),
-        supertonicModelStore.readFileBytes('onnx/text_encoder.onnx'),
-        supertonicModelStore.readFileBytes('onnx/vector_estimator.onnx'),
-        supertonicModelStore.readFileBytes('onnx/vocoder.onnx'),
+        this.modelStore.readFileBytes('onnx/duration_predictor.onnx'),
+        this.modelStore.readFileBytes('onnx/text_encoder.onnx'),
+        this.modelStore.readFileBytes('onnx/vector_estimator.onnx'),
+        this.modelStore.readFileBytes('onnx/vocoder.onnx'),
       ]);
 
       try {
@@ -183,7 +188,7 @@ class SupertonicOnnxWebClient {
   private async loadVoiceStyle(voiceId: string): Promise<VoiceStyleData> {
     const cached = this.styleCache.get(voiceId);
     if (cached) return cached;
-    const root = JSON.parse(await supertonicModelStore.readFileText(`voice_styles/${voiceId}.json`));
+    const root = JSON.parse(await this.modelStore.readFileText(`voice_styles/${voiceId}.json`));
     const ttlDims: number[] = root.style_ttl.dims;
     const ttlData = new Float32Array(flattenNestedNumbers(root.style_ttl.data));
     const dpDims: number[] = root.style_dp.dims;
@@ -339,4 +344,5 @@ class SupertonicOnnxWebClient {
   }
 }
 
-export const supertonicClient = new SupertonicOnnxWebClient();
+export const supertonicClient = new SupertonicOnnxWebClient(supertonicModelStore);
+export const supertonic2Client = new SupertonicOnnxWebClient(supertonic2ModelStore);

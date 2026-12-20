@@ -565,7 +565,9 @@ export default function App() {
             <span className="max-w-[160px] truncate">
               {ttsSettings.engineId === 'supertonic'
                 ? `Supertonic 3 · ${ttsSettings.supertonicKoVoice}`
-                : ttsSettings.engineId === 'google-cloud'
+                : ttsSettings.engineId === 'supertonic-2'
+                  ? `Supertonic 2 · ${ttsSettings.supertonicKoVoice}`
+                  : ttsSettings.engineId === 'google-cloud'
                   ? 'Google Cloud TTS'
                   : ttsSettings.engineId === 'azure-speech'
                     ? 'Azure AI Speech'

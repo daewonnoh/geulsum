@@ -15,9 +15,9 @@ import { createSamplePaper } from '../core/samplePaper';
 import { buildSpeechQueue } from '../core/speechQueue';
 import { parseDocumentFile } from '../parsers';
 import { webSpeechClient } from '../tts/webSpeechClient';
-import { supertonicClient } from '../tts/supertonicClient';
+import { supertonicClient, supertonic2Client } from '../tts/supertonicClient';
 import { cloudByokClient } from '../tts/cloudByokClient';
-import { supertonicModelStore, type SupertonicModelStatus } from '../tts/supertonicModelStore';
+import { supertonicModelStore, supertonic2ModelStore, type SupertonicModelStatus } from '../tts/supertonicModelStore';
 import { detectLanguage, processForSpeech } from '../core/smartFilter';
 
 const SETTINGS_STORAGE_KEY = 'geulsum_web_tts_settings_v1';
@@ -156,12 +156,13 @@ export const useReaderStore = create<ReaderState>((set, get) => {
   };
 
   const synthesizeBlobForSegment = async (seg: SpeechSegment, settings: TtsSettings): Promise<Blob> => {
-    if (settings.engineId === 'supertonic') {
+    if (settings.engineId === 'supertonic' || settings.engineId === 'supertonic-2') {
       const voiceId =
         settings.autoSwitchLanguage && seg.language === 'en-US'
           ? settings.supertonicEnVoice
           : settings.supertonicKoVoice;
-      return supertonicClient.synthesize(seg.spokenText, voiceId, seg.language, 1.0);
+      const client = settings.engineId === 'supertonic-2' ? supertonic2Client : supertonicClient;
+      return client.synthesize(seg.spokenText, voiceId, seg.language, 1.0);
     }
     return cloudByokClient.synthesize(seg.spokenText, seg.language, seg.isFootnote, settings);
   };
@@ -560,17 +561,21 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     },
 
     refreshSupertonicStatus: async () => {
-      const status = await supertonicModelStore.checkStatus();
+      const isV2 = get().ttsSettings.engineId === 'supertonic-2';
+      const store = isV2 ? supertonic2ModelStore : supertonicModelStore;
+      const status = await store.checkStatus();
       set({ supertonicStatus: status });
     },
 
     downloadSupertonicModel: async () => {
+      const isV2 = get().ttsSettings.engineId === 'supertonic-2';
+      const store = isV2 ? supertonic2ModelStore : supertonicModelStore;
       try {
-        await supertonicModelStore.downloadAll((status) => {
+        await store.downloadAll((status) => {
           set({ supertonicStatus: status });
         });
       } catch (e) {
-        const cur = await supertonicModelStore.checkStatus();
+        const cur = await store.checkStatus();
         set({
           supertonicStatus: {
             ...cur,
@@ -582,11 +587,15 @@ export const useReaderStore = create<ReaderState>((set, get) => {
 
     cancelSupertonicDownload: () => {
       supertonicModelStore.cancelDownload();
+      supertonic2ModelStore.cancelDownload();
     },
 
     deleteSupertonicModel: async () => {
-      supertonicClient.release();
-      const status = await supertonicModelStore.deleteAll();
+      const isV2 = get().ttsSettings.engineId === 'supertonic-2';
+      const store = isV2 ? supertonic2ModelStore : supertonicModelStore;
+      const client = isV2 ? supertonic2Client : supertonicClient;
+      client.release();
+      const status = await store.deleteAll();
       set({ supertonicStatus: status });
     },
 

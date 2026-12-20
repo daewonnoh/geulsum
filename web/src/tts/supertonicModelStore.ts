@@ -51,8 +51,35 @@ async function getFileHandle(relPath: string, create: boolean): Promise<FileSyst
   return dir.getFileHandle(fileName, { create });
 }
 
-class SupertonicModelStore {
+export class SupertonicModelStore {
   private abortController: AbortController | null = null;
+  private readonly hfBaseUrl: string;
+  private readonly opfsRootDir: string;
+  private readonly estimatedBytes: number;
+  private readonly estimatedMb: number;
+
+  constructor(hfBaseUrl: string, opfsRootDir: string, estimatedMb: number) {
+    this.hfBaseUrl = hfBaseUrl;
+    this.opfsRootDir = opfsRootDir;
+    this.estimatedMb = estimatedMb;
+    this.estimatedBytes = estimatedMb * 1024 * 1024;
+  }
+
+  private async getSubDir(relDir: string, create: boolean): Promise<FileSystemDirectoryHandle> {
+    const root = await navigator.storage.getDirectory();
+    let cur = await root.getDirectoryHandle(this.opfsRootDir, { create });
+    for (const part of relDir.split('/').filter(Boolean)) {
+      cur = await cur.getDirectoryHandle(part, { create });
+    }
+    return cur;
+  }
+
+  private async getFileHandle(relPath: string, create: boolean): Promise<FileSystemFileHandle> {
+    const parts = relPath.split('/');
+    const fileName = parts.pop()!;
+    const dir = await this.getSubDir(parts.join('/'), create);
+    return dir.getFileHandle(fileName, { create });
+  }
 
   async checkStatus(): Promise<SupertonicModelStatus> {
     if (!isOpfsSupported()) {
@@ -71,7 +98,7 @@ class SupertonicModelStore {
     try {
       for (const rel of REQUIRED_MODEL_FILES) {
         try {
-          const handle = await getFileHandle(rel, false);
+          const handle = await this.getFileHandle(rel, false);
           const file = await handle.getFile();
           if (file.size <= 64) {
             foundAll = false;
@@ -93,20 +120,20 @@ class SupertonicModelStore {
       progress: foundAll ? 1 : 0,
       statusText: foundAll
         ? `설치 완료 (${sizeMb}MB · 오프라인 10성우 사용 가능)`
-        : '미설치 (약 380MB · 1회 다운로드 후 오프라인 사용)',
+        : `미설치 (약 ${this.estimatedMb}MB · 1회 다운로드 후 오프라인 사용)`,
       installedSizeMb: sizeMb,
       errorMessage: null,
     };
   }
 
   async readFileBytes(relPath: string): Promise<Uint8Array> {
-    const handle = await getFileHandle(relPath, false);
+    const handle = await this.getFileHandle(relPath, false);
     const file = await handle.getFile();
     return new Uint8Array(await file.arrayBuffer());
   }
 
   async readFileText(relPath: string): Promise<string> {
-    const handle = await getFileHandle(relPath, false);
+    const handle = await this.getFileHandle(relPath, false);
     const file = await handle.getFile();
     return file.text();
   }
@@ -148,14 +175,14 @@ class SupertonicModelStore {
 
         // Skip already-downloaded valid files
         try {
-          const existingHandle = await getFileHandle(rel, false);
+          const existingHandle = await this.getFileHandle(rel, false);
           const existingFile = await existingHandle.getFile();
           if (existingFile.size > 64) {
             downloadedSoFar += existingFile.size;
             onProgress({
               isInstalled: false,
               isDownloading: true,
-              progress: Math.min(0.99, downloadedSoFar / TOTAL_ESTIMATED_BYTES),
+              progress: Math.min(0.99, downloadedSoFar / this.estimatedBytes),
               statusText: `확인 완료 (${i + 1}/${REQUIRED_MODEL_FILES.length}): ${rel.split('/').pop()}`,
               installedSizeMb: Math.round(downloadedSoFar / (1024 * 1024)),
               errorMessage: null,
@@ -166,12 +193,12 @@ class SupertonicModelStore {
           // proceed to download
         }
 
-        const resp = await fetch(`${HF_BASE_URL}/${rel}`, { signal: controller.signal });
+        const resp = await fetch(`${this.hfBaseUrl}/${rel}`, { signal: controller.signal });
         if (!resp.ok || !resp.body) {
           throw new Error(`다운로드 실패 (${resp.status}): ${rel}`);
         }
 
-        const handle = await getFileHandle(rel, true);
+        const handle = await this.getFileHandle(rel, true);
         const writable = await handle.createWritable();
         const reader = resp.body.getReader();
         let lastEmit = 0;
@@ -189,8 +216,8 @@ class SupertonicModelStore {
               onProgress({
                 isInstalled: false,
                 isDownloading: true,
-                progress: Math.min(0.99, downloadedSoFar / TOTAL_ESTIMATED_BYTES),
-                statusText: `${rel.split('/').pop()} (${mb} MB / ~380 MB)`,
+                progress: Math.min(0.99, downloadedSoFar / this.estimatedBytes),
+                statusText: `${rel.split('/').pop()} (${mb} MB / ~${this.estimatedMb} MB)`,
                 installedSizeMb: Math.round(downloadedSoFar / (1024 * 1024)),
                 errorMessage: null,
               });
@@ -216,7 +243,7 @@ class SupertonicModelStore {
     if (isOpfsSupported()) {
       try {
         const root = await navigator.storage.getDirectory();
-        await root.removeEntry(OPFS_ROOT_DIR, { recursive: true });
+        await root.removeEntry(this.opfsRootDir, { recursive: true });
       } catch {
         // already removed
       }
@@ -225,4 +252,14 @@ class SupertonicModelStore {
   }
 }
 
-export const supertonicModelStore = new SupertonicModelStore();
+export const supertonicModelStore = new SupertonicModelStore(
+  'https://huggingface.co/Supertone/supertonic-3/resolve/main',
+  'supertonic_v3',
+  380,
+);
+
+export const supertonic2ModelStore = new SupertonicModelStore(
+  'https://huggingface.co/Supertone/supertonic-2/resolve/main',
+  'supertonic_v2',
+  251,
+);

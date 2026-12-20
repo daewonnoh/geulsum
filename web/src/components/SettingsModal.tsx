@@ -80,7 +80,10 @@ export const SettingsModal: React.FC = () => {
           </h3>
           <select
             value={ttsSettings.engineId}
-            onChange={(e) => updateTtsSettings({ engineId: e.target.value as TtsEngineId })}
+            onChange={(e) => {
+              updateTtsSettings({ engineId: e.target.value as TtsEngineId });
+              void refreshSupertonicStatus();
+            }}
             className="w-full rounded-xl border px-3 py-2.5 text-sm font-semibold"
             style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
           >
@@ -129,14 +132,16 @@ export const SettingsModal: React.FC = () => {
             </div>
           )}
 
-          {ttsSettings.engineId === 'supertonic' && (
+          {(ttsSettings.engineId === 'supertonic' || ttsSettings.engineId === 'supertonic-2') && (
             <div
               className="mt-3 space-y-3 rounded-xl border p-3.5"
               style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-bold">Supertonic 3 오프라인 모델</div>
+                  <div className="text-xs font-bold">
+                    {ttsSettings.engineId === 'supertonic-2' ? 'Supertonic 2 경량 오프라인 모델' : 'Supertonic 3 오프라인 모델'}
+                  </div>
                   <div className="truncate text-[11px]" style={{ color: 'var(--muted)' }}>
                     {supertonicStatus.statusText}
                   </div>
