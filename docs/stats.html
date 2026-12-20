@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>글숨 (Geulsum) · 다운로드 통계</title>
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <style>
+    :root {
+      --bg: #f6f1e7;
+      --surface: #fffdf9;
+      --surface-2: #efe7d8;
+      --ink: #1e2433;
+      --muted: #5a6275;
+      --accent: #3730a3;
+      --accent-2: #4f46e5;
+      --border: #e2d8c5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0d1025;
+        --surface: #151a36;
+        --surface-2: #1d2447;
+        --ink: #eef2ff;
+        --muted: #a5b4fc;
+        --accent: #818cf8;
+        --accent-2: #6366f1;
+        --border: #28315e;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: 28px 20px 60px;
+    }
+    .container { max-width: 920px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.15rem; }
+    .brand img { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); }
+    .back-link {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    .back-link:hover { border-color: var(--accent); color: var(--accent); }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+    .kpi-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+    .kpi-value { font-size: 1.9rem; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+    }
+    .card h2 { font-size: 1.05rem; font-weight: 800; margin-bottom: 14px; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 90px 1fr 56px;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+      font-size: 0.85rem;
+    }
+    .bar-label { font-weight: 700; color: var(--ink); }
+    .bar-track {
+      height: 16px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width 0.35s ease;
+    }
+    .bar-count { text-align: right; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td {
+      padding: 10px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th { font-size: 0.78rem; color: var(--muted); font-weight: 700; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .status { font-size: 0.85rem; color: var(--muted); text-align: center; padding: 24px 0; }
+    .note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <img src="assets/icon.png" alt="글숨" />
+        <span>글숨 APK 다운로드 통계</span>
+      </div>
+      <a href="./" class="back-link">← 공식 홈</a>
+    </header>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">전체 누적 APK 다운로드</div>
+        <div class="kpi-value" id="total-downloads">-</div>
+        <div class="kpi-sub">웹 다운로드 + 앱 내 업데이트 합산</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">최신 버전 다운로드</div>
+        <div class="kpi-value" id="latest-downloads">-</div>
+        <div class="kpi-sub" id="latest-tag">불러오는 중...</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">공개 릴리스 수</div>
+        <div class="kpi-value" id="release-count">-</div>
+        <div class="kpi-sub" id="updated-at">GitHub Releases API 기준</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>버전별 다운로드 분포 (최근 15개)</h2>
+      <div id="chart-area"><div class="status">데이터를 불러오는 중입니다...</div></div>
+    </div>
+
+    <div class="card">
+      <h2>릴리스별 상세 현황</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>버전</th>
+              <th>출시일</th>
+              <th class="num">APK 용량</th>
+              <th class="num">다운로드</th>
+            </tr>
+          </thead>
+          <tbody id="table-body">
+            <tr><td colspan="4" class="status">데이터를 불러오는 중입니다...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        * 이 페이지는 제작자 확인용 숨김 페이지이며 상단 메뉴와 검색엔진(`noindex`)에 노출되지 않습니다.<br />
+        * 앱·웹 앱 내부의 클릭이나 문서 정보는 수집하지 않습니다.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    (async function () {
+      const totalEl = document.getElementById('total-downloads');
+      const latestEl = document.getElementById('latest-downloads');
+      const latestTagEl = document.getElementById('latest-tag');
+      const countEl = document.getElementById('release-count');
+      const updatedEl = document.getElementById('updated-at');
+      const chartArea = document.getElementById('chart-area');
+      const tableBody = document.getElementById('table-body');
+
+      try {
+        const res = await fetch('https://api.github.com/repos/daewonnoh/geulsum/releases?per_page=100', {
+          headers: { Accept: 'application/vnd.github+json' }
+        });
+        if (!res.ok) throw new Error('GitHub API 응답 오류 (' + res.status + ')');
+        const releases = await res.json();
+
+        const rows = releases.map(r => {
+          const apks = (r.assets || []).filter(a => a.name && a.name.toLowerCase().endsWith('.apk'));
+          const downloads = apks.reduce((sum, a) => sum + (a.download_count || 0), 0);
+          const sizeMb = apks[0]?.size ? (apks[0].size / (1024 * 1024)).toFixed(1) + ' MB' : '-';
+          const date = (r.published_at || '').slice(0, 10) || '-';
+          return { tag: r.tag_name || '-', date, sizeMb, downloads };
+        });
+
+        const totalDownloads = rows.reduce((s, x) => s + x.downloads, 0);
+        const latest = rows[0] || { tag: '-', downloads: 0 };
+
+        totalEl.textContent = totalDownloads.toLocaleString('ko-KR');
+        latestEl.textContent = latest.downloads.toLocaleString('ko-KR');
+        latestTagEl.textContent = latest.tag + ' (' + (latest.date || '-') + ')';
+        countEl.textContent = rows.length.toLocaleString('ko-KR');
+        updatedEl.textContent = '조회: ' + new Date().toLocaleString('ko-KR');
+
+        const chartRows = rows.slice(0, 15);
+        const maxVal = Math.max(1, ...chartRows.map(x => x.downloads));
+        chartArea.innerHTML = chartRows.map(x => {
+          const pct = Math.round((x.downloads / maxVal) * 100);
+          return `
+            <div class="bar-row">
+              <div class="bar-label">${x.tag}</div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+              <div class="bar-count">${x.downloads.toLocaleString('ko-KR')}</div>
+            </div>`;
+        }).join('');
+
+        tableBody.innerHTML = rows.map(x => `
+          <tr>
+            <td><strong>${x.tag}</strong></td>
+            <td>${x.date}</td>
+            <td class="num">${x.sizeMb}</td>
+            <td class="num"><strong>${x.downloads.toLocaleString('ko-KR')}</strong></td>
+          </tr>`).join('');
+      } catch (e) {
+        chartArea.innerHTML = '<div class="status">' + (e.message || '통계를 불러오지 못했습니다.') + '</div>';
+        tableBody.innerHTML = '<tr><td colspan="4" class="status">오류가 발생했습니다.</td></tr>';
+      }
+    })();
+  </script>
+</body>
+</html>
