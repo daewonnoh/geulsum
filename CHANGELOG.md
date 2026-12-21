@@ -5,6 +5,11 @@
 ## [v0.9.32] - 2026-12-20
 - **고해상도 리마스터 앱 아이콘 적용**: `512×512` 리마스터 원본 기반으로 안드로이드 `mipmap`(mdpi~xxxhdpi), 공식 페이지(`docs/assets/icon.png`), 글숨 웹(`web/public/icon.png`) 아이콘 일괄 갱신 (글숨 Web `v0.0.5`)
 
+## [v0.9.38] - 2026-12-21
+- **TMap 등 내비게이션 동시 사용 시 낭독 유지**: `AudioRecordingCallback`에서 TMap 아리아(NUGU)·빅스비 등의 `VOICE_RECOGNITION` 대기 마이크를 무시하고 실제 음성 녹음(`MIC`, `CAMCORDER`)만 감지
+- **내비·어시스턴트 스트림 제외 및 디바운스**: `MONITORED_USAGES`에서 `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`·`USAGE_ASSISTANT`를 제외하고 `450ms` 디바운스 및 `awaitingTransientResume` 경합 방지 적용
+- **안내음 자동 재개 워치독**: `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` 안내 동안만 잠깐 멈췄다가 끝나면 끊긴 위치에서 자동 재개하며, 포커스 반환이 누락돼도 6초 후 자동 복귀
+
 ## [v0.9.37] - 2026-12-21
 - **낭독 문장 하이라이트 시인성 개선**: 다크 모드 `activeHighlight` 색상을 어두운 남색(`#1E2854`)에서 선명한 인디고(`#3B4CCA`)로 조정하고, 원본 뷰(`DocxOriginalView`) 하이라이트 불투명도를 `0.55` → `0.62`로 상향해 현재 읽는 문장이 한눈에 드러나도록 개선
 

@@ -9,6 +9,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.media.AudioRecordingConfiguration
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -50,6 +51,9 @@ class PlaybackAudioFocusController(
     @Volatile
     private var baselineRecordingCount: Int = 0
 
+    private var pendingPlaybackCheckRunnable: Runnable? = null
+    private var transientWatchdogRunnable: Runnable? = null
+
     private val focusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
@@ -82,13 +86,16 @@ class PlaybackAudioFocusController(
                 hasFocus = false
                 if (isAppPlaybackActive() || awaitingTransientResume) {
                     awaitingTransientResume = true
+                    cancelPendingPlaybackCheck()
+                    scheduleTransientWatchdog(6000L)
                     mainHandler.post {
-                        onTransientPause("알림음이 끝나면 자동으로 이어서 읽습니다.", false)
+                        onTransientPause("안내음/알림음이 끝나면 자동으로 이어서 읽습니다.", false)
                     }
                 }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasFocus = true
+                cancelTransientWatchdog()
                 if (awaitingTransientResume) {
                     val delayMs = if (awaitingCallResume) 1500L else 350L
                     awaitingTransientResume = false
@@ -105,7 +112,7 @@ class PlaybackAudioFocusController(
     private val focusRequest: AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(speechAudioAttributes)
         .setAcceptsDelayedFocusGain(false)
-        .setWillPauseWhenDucked(true)
+        .setWillPauseWhenDucked(false)
         .setOnAudioFocusChangeListener(focusListener, mainHandler)
         .build()
 
@@ -119,11 +126,10 @@ class PlaybackAudioFocusController(
 
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
-            if (!isAppPlaybackActive()) return
+            if (!isAppPlaybackActive() || awaitingTransientResume) return
 
             val activeCount = configs.count { cfg ->
-                val usage = cfg.audioAttributes.usage
-                usage in MONITORED_USAGES
+                isMonitoredPlaybackUsage(cfg.audioAttributes.usage)
             }
 
             // 유예 구간 동안은 우리 앱 자신의 TTS/MediaPlayer 및 기존 스트림 개수를 기준선으로 학습
@@ -132,31 +138,42 @@ class PlaybackAudioFocusController(
                 return
             }
 
-            // 기준선보다 새로운 외부 오디오 스트림이 추가된 경우에만 일시정지 (자가 오탐 방지)
-            val threshold = if (isMediaPlayerCurrentlyPlaying()) {
-                baselinePlaybackCount.coerceAtLeast(1) + 1
-            } else {
-                baselinePlaybackCount.coerceAtLeast(1) + 1
-            }
+            // 기준선보다 새로운 외부 오디오 스트림(USAGE_MEDIA / USAGE_GAME)이 추가된 경우 450ms 디바운스 후 재확인
+            val threshold = baselinePlaybackCount.coerceAtLeast(1) + 1
             if (activeCount >= threshold) {
-                onExternalAudioInterrupt("다른 앱 또는 웹 브라우저의 오디오 재생이 감지되어 낭독을 일시 정지했습니다.")
-            } else if (activeCount < baselinePlaybackCount) {
-                baselinePlaybackCount = activeCount
+                cancelPendingPlaybackCheck()
+                val check = Runnable {
+                    if (!isAppPlaybackActive() || awaitingTransientResume) return@Runnable
+                    val stillActiveCount = runCatching {
+                        audioManager.activePlaybackConfigurations.count { isMonitoredPlaybackUsage(it.audioAttributes.usage) }
+                    }.getOrDefault(0)
+                    if (stillActiveCount >= baselinePlaybackCount.coerceAtLeast(1) + 1) {
+                        onExternalAudioInterrupt("다른 앱 또는 웹 브라우저의 오디오 재생이 감지되어 낭독을 일시 정지했습니다.")
+                    }
+                }
+                pendingPlaybackCheckRunnable = check
+                mainHandler.postDelayed(check, 450L)
+            } else {
+                cancelPendingPlaybackCheck()
+                if (activeCount < baselinePlaybackCount) {
+                    baselinePlaybackCount = activeCount
+                }
             }
         }
     }
 
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
-            if (!isAppPlaybackActive()) return
+            if (!isAppPlaybackActive() || awaitingTransientResume) return
+            val realRecordingCount = configs.count { isBlockingRecordingSource(it.clientAudioSource) }
             if (System.currentTimeMillis() < ignoreExternalCallbacksUntilMs) {
-                baselineRecordingCount = configs.size
+                baselineRecordingCount = realRecordingCount
                 return
             }
-            if (configs.size > baselineRecordingCount) {
-                onExternalAudioInterrupt("음성 녹음 또는 통화가 감지되어 낭독을 일시 정지했습니다.")
-            } else if (configs.size < baselineRecordingCount) {
-                baselineRecordingCount = configs.size
+            if (realRecordingCount > baselineRecordingCount) {
+                onExternalAudioInterrupt("음성 녹음 또는 촬영이 감지되어 낭독을 일시 정지했습니다.")
+            } else if (realRecordingCount < baselineRecordingCount) {
+                baselineRecordingCount = realRecordingCount
             }
         }
     }
@@ -212,10 +229,10 @@ class PlaybackAudioFocusController(
 
         // 우리 앱 재생 시작 직후 시스템 콜백 반영 지연을 감안해 잠시 유예하며 기준선 갱신
         baselinePlaybackCount = runCatching {
-            audioManager.activePlaybackConfigurations.count { it.audioAttributes.usage in MONITORED_USAGES }
+            audioManager.activePlaybackConfigurations.count { isMonitoredPlaybackUsage(it.audioAttributes.usage) }
         }.getOrDefault(0)
         baselineRecordingCount = runCatching {
-            audioManager.activeRecordingConfigurations.size
+            audioManager.activeRecordingConfigurations.count { isBlockingRecordingSource(it.clientAudioSource) }
         }.getOrDefault(0)
         ignoreExternalCallbacksUntilMs = System.currentTimeMillis() + 900L
         registerMonitoring()
@@ -223,6 +240,8 @@ class PlaybackAudioFocusController(
     }
 
     fun abandonFocusAndStopMonitoring() {
+        cancelPendingPlaybackCheck()
+        cancelTransientWatchdog()
         awaitingTransientResume = false
         awaitingCallResume = false
         unregisterMonitoring()
@@ -230,6 +249,31 @@ class PlaybackAudioFocusController(
             runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
             hasFocus = false
         }
+    }
+
+    private fun cancelPendingPlaybackCheck() {
+        pendingPlaybackCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingPlaybackCheckRunnable = null
+    }
+
+    private fun scheduleTransientWatchdog(timeoutMs: Long) {
+        cancelTransientWatchdog()
+        val watchdog = Runnable {
+            if (awaitingTransientResume && !awaitingCallResume && !isInCallMode()) {
+                awaitingTransientResume = false
+                runCatching { audioManager.requestAudioFocus(focusRequest) }
+                hasFocus = true
+                ignoreExternalCallbacksUntilMs = System.currentTimeMillis() + 900L
+                onTransientResume(200L)
+            }
+        }
+        transientWatchdogRunnable = watchdog
+        mainHandler.postDelayed(watchdog, timeoutMs)
+    }
+
+    private fun cancelTransientWatchdog() {
+        transientWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        transientWatchdogRunnable = null
     }
 
     fun notifySelfPlaybackTransition() {
@@ -282,16 +326,22 @@ class PlaybackAudioFocusController(
     }
 
     companion object {
-        // 키보드 터치음(USAGE_ASSISTANCE_SONIFICATION), 일반 메시지 알림(USAGE_NOTIFICATION)은 제외하여 오탐 방지
+        // 내비게이션 안내(USAGE_ASSISTANCE_NAVIGATION_GUIDANCE), 음성비서(USAGE_ASSISTANT),
+        // 키보드 터치음, 일반 알림음은 제외해 TMap 등 내비 동시 사용 시 낭독 중지를 방지합니다.
         private val MONITORED_USAGES = setOf(
             AudioAttributes.USAGE_MEDIA,
-            AudioAttributes.USAGE_GAME,
-            AudioAttributes.USAGE_VOICE_COMMUNICATION,
-            AudioAttributes.USAGE_ASSISTANT,
-            AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
-            AudioAttributes.USAGE_ALARM,
-            AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
-            AudioAttributes.USAGE_UNKNOWN
+            AudioAttributes.USAGE_GAME
         )
+
+        internal fun isMonitoredPlaybackUsage(usage: Int): Boolean {
+            return usage in MONITORED_USAGES
+        }
+
+        // TMap 아리아(NUGU), 빅스비, 구글 어시스턴트 등의 VOICE_RECOGNITION 대기 마이크는 무시하고
+        // 실제 음성 녹음/동영상 촬영(MIC, CAMCORDER)만 일시 정지 대상으로 판별합니다.
+        internal fun isBlockingRecordingSource(audioSource: Int): Boolean {
+            return audioSource == MediaRecorder.AudioSource.MIC ||
+                audioSource == MediaRecorder.AudioSource.CAMCORDER
+        }
     }
 }
