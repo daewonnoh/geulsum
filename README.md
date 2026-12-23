@@ -128,3 +128,83 @@ app/src/main/java/com/myreader/app/
 - **소스 코드**: 투명성 확보와 학습·연구 목적의 열람을 위해 소스 코드를 공개합니다.
 - **라이선스**: 별도의 오픈소스 라이선스를 부여하지 않습니다(**All Rights Reserved**). 제작자의 사전 서면 허가 없는 상업적 이용, 코드 복제 기반의 무단 재배포 및 앱 스토어 등록을 금합니다.
 - **협업 및 문의**: 기능 개선 제안, 연구 협업, 라이선스 관련 문의는 [novum@skku.edu](mailto:novum@skku.edu)로 연락해 주세요.
+
+---
+
+# Geulsum (English)
+
+<p><strong>Listen to academic papers and books aloud.</strong></p>
+<p>A free Android text-to-speech (TTS) reader built specifically for academic papers (PDF · DOCX).</p>
+
+<p>
+  <a href="https://daewonnoh.github.io/geulsum/"><strong>📥 Official Download Page</strong></a> ·
+  <a href="https://github.com/daewonnoh/geulsum/releases"><strong>📦 Releases</strong></a> ·
+  <a href="https://github.com/daewonnoh/geulsum/issues"><strong>🐛 Bug Reports & Issues</strong></a>
+</p>
+
+## Overview
+
+**Geulsum** is a free Android voice reader designed so you can listen to and follow along with PDF and DOCX academic papers on the go.
+
+When listening to scholarly papers with general TTS apps, the flow is often broken by footnotes, parenthetical Hanja or original-language glosses, repeated in-text citations such as `(Kim, 2024: 12)`, or scanned PDFs with no text layer. Geulsum addresses these issues with academic document-aware parsing and filtering.
+
+## Key Features
+
+### 1. Academic Document Parsing & OCR
+- **PDF & DOCX support**: Text and layout extraction powered by PDFBox-Android and DOCX parsing
+- **Automatic OCR for scanned PDFs**: Detects scanned PDFs without a text layer and extracts Korean/English text using Google ML Kit
+- **Multi-column layout & TOC analysis**: Reconstructs reading order for two-column journals and parses chapter/section tables of contents
+
+### 2. Smart Reading for Academic Papers
+- **3 footnote modes**: Distinguishes numeric and symbol footnotes with **Read Inline**, **Read on Tap**, or **Skip** options (with optional start/end cues and distinct voice tone)
+- **Smart filters**:
+  - Skips parenthetical Hanja or original-language glosses (e.g., `자유주의(自由主義)` → `자유주의`)
+  - Skips in-text citations automatically (e.g., `(Kim, 2024: 12)`)
+  - Normalizes academic abbreviations and automatically stops at the References section
+  - 3 modes for tables & equations: **Read as-is** / **Captions only** / **Skip all**
+- **Custom pronunciation dictionary**: Supports plain text replacements and regular expression (Regex) rules
+
+### 3. High-Quality TTS & Media Controls
+- **Multiple TTS engines**: Choose between **Edge Neural TTS** and on-device TTS engines (Samsung TTS, Google TTS, etc.)
+- **Automatic Korean/English voice switching**: Switches to the configured English voice when reading English abstracts or quotations
+- **Fine-grained playback control**: Adjust speed, pitch, and volume, and navigate by sentence or paragraph
+- **Background playback & sleep timer**: Media3 controls for notifications, lock screen, and Bluetooth headsets, plus a sleep timer (15/30/45/60 min, end of paragraph, end of chapter)
+- **Offline caching & MP3 export**: Pre-cache full document audio or export it as an MP3 file
+
+### 4. Reading Views & Research Notes
+- **Reflow / Original page view**: Switch between comfortable reflowed text and original PDF/DOCX pages
+- **PDF margin cropping**: Trim top, bottom, left, and right margins for larger text on mobile screens
+- **3 reading themes**: Light, Paper, and Dark
+- **Highlights, voice memos & Markdown export**: Add 4-color highlights, text notes, and voice memos, and export all notes to Markdown
+
+## Installation & Updates
+
+Because Geulsum is distributed as an APK outside the Google Play Store, a one-time permission is required for installation.
+
+1. Download the latest `geulsum-v*.apk` from the [**Official Download Page**](https://daewonnoh.github.io/geulsum/) or [GitHub Releases](https://github.com/daewonnoh/geulsum/releases/latest).
+2. When prompted, enable **Allow unknown apps** for your browser or file manager.
+3. After installation, check for new versions via **Check for Updates** at the bottom of the library screen or in Settings.
+
+> **For Samsung Galaxy users**: If *Auto Blocker* is enabled in One UI, APK installation may be blocked. Temporarily turn off **Settings → Security and privacy → Auto Blocker** before installing.
+
+## Permissions & Privacy
+
+| Permission | Purpose |
+| :--- | :--- |
+| `INTERNET` | Edge Neural TTS synthesis and update checks via GitHub Releases |
+| `RECORD_AUDIO` | Voice memo recording while reading (only active when used) |
+| `FOREGROUND_SERVICE` / `MEDIA_PLAYBACK` | Continuous background playback when the screen is off or using other apps |
+| `POST_NOTIFICATIONS` | Media playback control notification |
+
+- All document files, parsed data, highlights, and notes are stored locally on your device (Room DB and app storage).
+- No ads, user tracking, sign-ups, or account collection.
+- Only cookie-free anonymous visit counts (Umami) are used on the website; no clicks or document contents are collected in the app or web app.
+- Text of sentences to be read aloud is sent to the synthesis server only when using Edge Neural TTS.
+
+## Author & Copyright
+
+- **Author**: Prof. Daewon Noh, Department of Korean Language and Literature, Sungkyunkwan University ([novum@skku.edu](mailto:novum@skku.edu) · [daewonnoh.github.io](https://daewonnoh.github.io/))
+- **App Usage**: The Geulsum APK is **free** for anyone to install and use, including researchers and students.
+- **Source Code**: Published for transparency, learning, and research purposes.
+- **License**: No open-source license is granted (**All Rights Reserved**). Commercial use, unauthorized redistribution based on copied code, and republishing to app stores without prior written permission from the author are prohibited.
+- **Collaboration & Inquiries**: For feature suggestions, research collaboration, or licensing inquiries, please contact [novum@skku.edu](mailto:novum@skku.edu).
