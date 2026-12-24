@@ -143,9 +143,9 @@ object SmartTextProcessor {
         "XVI" to "16", "XVII" to "17", "XVIII" to "18", "XIX" to "19", "XX" to "20"
     )
     private val unicodeRomanRegex = Regex("[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹⅺⅻ]")
-    private val leadingRomanRegex = Regex("^(\\s*)(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)([.)]\\s+)(?![A-Z][a-z])")
-    private val parenLowerRomanRegex = Regex("\\((xx|xix|xviii|xvii|xvi|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)\\)")
-    private val koPrefixRomanRegex = Regex("(제|유형|표|그림|도표|항목|단계|부|권|편|장|절|세션)(\\s*)(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?=\\s|$|[.,:;)\\]}장절세부편권항])")
+    private val leadingRomanRegex = Regex("^(\\s*)(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I|xx|xix|xviii|xvii|xvi|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)([.)]\\s+)(?![A-Z][a-z])")
+    private val parenLowerRomanRegex = Regex("\\((xx|xix|xviii|xvii|xvi|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i|XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\\)")
+    private val koPrefixRomanRegex = Regex("(제|유형|표|그림|도표|항목|단계|부|권|편|장|절|세션)(\\s*)(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I|xx|xix|xviii|xvii|xvi|xv|xiv|xiii|xii|xi|x|ix|viii|vii|vi|v|iv|iii|ii|i)(?=\\s|$|[.,:;)\\]}장절세부편권항])")
     private val enPrefixRomanRegex = Regex("\\b(Chapter|Section|Part|Vol\\.?|Table|Fig\\.?|Figure|Book|Act|Phase|Type)\\s+(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\\b", RegexOption.IGNORE_CASE)
 
     fun normalizeRomanNumerals(text: String): String {
