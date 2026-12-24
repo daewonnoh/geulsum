@@ -13,6 +13,7 @@ import com.myreader.app.data.AppDatabase
 import com.myreader.app.data.DocumentEntity
 import com.myreader.app.data.DocumentRepository
 import com.myreader.app.data.MarkdownExporter
+import com.myreader.app.data.NoteExportFormat
 import com.myreader.app.data.PronunciationRuleEntity
 import com.myreader.app.data.SettingsRepository
 import com.myreader.app.model.AnnotationItem
@@ -619,20 +620,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         voiceMemoManager.togglePlayMemo(item.id, path)
     }
 
-    fun shareMarkdownExport() {
-        val doc = _readerState.value.openDocument ?: return
-        val md = MarkdownExporter.export(doc, currentAnnotations.value)
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/markdown"
-            putExtra(Intent.EXTRA_SUBJECT, "${doc.title} - 글숨 노트")
-            putExtra(Intent.EXTRA_TEXT, md)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val chooser = Intent.createChooser(sendIntent, "Markdown 메모 내보내기").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        getApplication<Application>().startActivity(chooser)
+    fun buildAnnotationsExportFileName(format: NoteExportFormat): String {
+        val doc = _readerState.value.openDocument ?: return "geulsum_notes.${format.extension}"
+        return MarkdownExporter.buildSafeFileName(doc.title, format)
     }
+
+    fun writeAnnotationsToUri(uri: Uri, format: NoteExportFormat) {
+        val doc = _readerState.value.openDocument ?: return
+        val content = MarkdownExporter.export(doc, currentAnnotations.value, format)
+        val fileName = MarkdownExporter.buildSafeFileName(doc.title, format)
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val result = runCatching {
+                app.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                } ?: throw IllegalStateException("저장 경로를 열 수 없습니다.")
+            }
+            result.onSuccess {
+                _readerState.update { it.copy(audioJobStatus = "노트 저장 완료: $fileName") }
+            }.onFailure { err ->
+                _readerState.update { it.copy(audioJobStatus = "노트 저장 실패: ${err.message ?: "알 수 없는 오류"}") }
+            }
+        }
+    }
+
+    fun shareAnnotationsExport(format: NoteExportFormat = NoteExportFormat.MARKDOWN) {
+        val doc = _readerState.value.openDocument ?: return
+        val content = MarkdownExporter.export(doc, currentAnnotations.value, format)
+        val fileName = MarkdownExporter.buildSafeFileName(doc.title, format)
+        val app = getApplication<Application>()
+        runCatching {
+            val exportDir = File(app.filesDir, "exports").apply { mkdirs() }
+            val exportFile = File(exportDir, fileName)
+            exportFile.writeText(content, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", exportFile)
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = format.mimeType
+                putExtra(Intent.EXTRA_SUBJECT, "${doc.title} - 글숨 노트")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, content)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val chooserTitle = if (format == NoteExportFormat.MARKDOWN) "Markdown(.md) 파일 공유" else "텍스트(.txt) 파일 공유"
+            val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            app.startActivity(chooser)
+        }.onFailure { err ->
+            _readerState.update { it.copy(audioJobStatus = "노트 공유 실패: ${err.message ?: "알 수 없는 오류"}") }
+        }
+    }
+
+    fun shareMarkdownExport() = shareAnnotationsExport(NoteExportFormat.MARKDOWN)
 
     fun cycleFootnoteMode() {
         val modes = FootnoteMode.entries

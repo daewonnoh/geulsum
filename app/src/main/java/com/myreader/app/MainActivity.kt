@@ -12,11 +12,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.myreader.app.data.NoteExportFormat
 import com.myreader.app.ui.AnnotationsBottomSheet
 import com.myreader.app.ui.AppUpdateDialogHost
 import com.myreader.app.ui.LibraryScreen
@@ -158,6 +162,14 @@ class MainActivity : ComponentActivity() {
                     )
 
                     if (readerState.showAnnotationsSheet) {
+                        var pendingExportFormat by remember { mutableStateOf(NoteExportFormat.MARKDOWN) }
+                        val exportSaveLauncher = rememberLauncherForActivityResult(
+                            contract = ActivityResultContracts.CreateDocument("*/*")
+                        ) { uri ->
+                            if (uri != null) {
+                                vm.writeAnnotationsToUri(uri, pendingExportFormat)
+                            }
+                        }
                         AnnotationsBottomSheet(
                             annotations = annotations,
                             voiceMemoState = voiceMemoState,
@@ -165,7 +177,13 @@ class MainActivity : ComponentActivity() {
                             onJumpToSentence = vm::jumpToSentence,
                             onTogglePlayVoiceMemo = vm::togglePlayVoiceMemo,
                             onDeleteAnnotation = vm::deleteAnnotation,
-                            onExportMarkdown = vm::shareMarkdownExport
+                            onSaveExport = { format ->
+                                pendingExportFormat = format
+                                exportSaveLauncher.launch(vm.buildAnnotationsExportFileName(format))
+                            },
+                            onShareExport = { format ->
+                                vm.shareAnnotationsExport(format)
+                            }
                         )
                     }
                 }

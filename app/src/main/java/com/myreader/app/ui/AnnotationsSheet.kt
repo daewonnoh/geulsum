@@ -22,17 +22,24 @@ import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myreader.app.audio.VoiceMemoState
+import com.myreader.app.data.NoteExportFormat
 import com.myreader.app.model.AnnotationItem
 import com.myreader.app.ui.theme.LocalReaderPalette
 import java.util.Locale
@@ -55,10 +63,12 @@ fun AnnotationsBottomSheet(
     onJumpToSentence: (Int, Int) -> Unit,
     onTogglePlayVoiceMemo: (AnnotationItem) -> Unit,
     onDeleteAnnotation: (AnnotationItem) -> Unit,
-    onExportMarkdown: () -> Unit
+    onSaveExport: (NoteExportFormat) -> Unit,
+    onShareExport: (NoteExportFormat) -> Unit
 ) {
     val palette = LocalReaderPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedFormat by remember { mutableStateOf(NoteExportFormat.MARKDOWN) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -71,31 +81,53 @@ fun AnnotationsBottomSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
+            Column {
+                Text(
+                    text = "하이라이트 · 메모 모아보기",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.ink
+                )
+                Text(
+                    text = "총 ${annotations.size}건 · 탭하면 해당 문장으로 이동합니다",
+                    fontSize = 12.sp,
+                    color = palette.mutedInk
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "하이라이트 · 메모 모아보기",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.ink
-                    )
-                    Text(
-                        text = "총 ${annotations.size}건 · 탭하면 해당 문장으로 이동합니다",
-                        fontSize = 12.sp,
-                        color = palette.mutedInk
-                    )
+                FilterChip(
+                    selected = selectedFormat == NoteExportFormat.MARKDOWN,
+                    onClick = { selectedFormat = NoteExportFormat.MARKDOWN },
+                    label = { Text("MD (기본)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                )
+                FilterChip(
+                    selected = selectedFormat == NoteExportFormat.TXT,
+                    onClick = { selectedFormat = NoteExportFormat.TXT },
+                    label = { Text("TXT", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                )
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(
+                    enabled = annotations.isNotEmpty(),
+                    onClick = { onSaveExport(selectedFormat) }
+                ) {
+                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("저장", fontSize = 12.sp)
                 }
                 Button(
-                    onClick = onExportMarkdown,
+                    enabled = annotations.isNotEmpty(),
+                    onClick = { onShareExport(selectedFormat) },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
                 ) {
-                    Icon(Icons.Default.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("MD 내보내기", fontSize = 12.sp)
+                    Icon(Icons.Default.IosShare, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("공유", fontSize = 12.sp)
                 }
             }
 

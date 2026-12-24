@@ -393,7 +393,7 @@ fun ReaderScreen(
                                     icon = Icons.Default.Bookmarks,
                                     iconTint = palette.accent,
                                     title = "하이라이트 · 메모 모아보기",
-                                    subtitle = "형광펜 · 음성 메모 · Markdown 공유",
+                                    subtitle = "형광펜 · 음성 메모 · MD/TXT 추출",
                                     badgeText = if (annotations.isNotEmpty()) "${annotations.size}건" else null,
                                     onClick = {
                                         showOverflowMenu = false
