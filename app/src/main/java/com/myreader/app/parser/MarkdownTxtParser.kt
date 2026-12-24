@@ -450,8 +450,16 @@ object MarkdownTxtParser {
                 --border: #e2e8f0;
                 --font-size: 16px;
               }
-              body {
+              html, body {
                 margin: 0;
+                min-height: 100%;
+                height: auto;
+                overflow-x: hidden;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                touch-action: pan-y pinch-zoom;
+              }
+              body {
                 padding: 18px 16px 80px 16px;
                 background: var(--bg);
                 color: var(--ink);
@@ -508,13 +516,15 @@ object MarkdownTxtParser {
             $bodyContent
             <script>
               let activeEl = null;
-              function setActiveSegment(p, s) {
+              function setActiveSegment(p, s, shouldScroll) {
                 if (activeEl) { activeEl.classList.remove('active'); activeEl = null; }
                 const el = document.querySelector('.seg[data-p="' + p + '"][data-s="' + s + '"]');
                 if (el) {
                   el.classList.add('active');
                   activeEl = el;
-                  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  if (shouldScroll !== false) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }
                 }
               }
               function setAnnotations(list) {

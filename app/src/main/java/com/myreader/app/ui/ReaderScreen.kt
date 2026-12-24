@@ -606,6 +606,7 @@ fun ReaderScreen(
                             currentSegmentIndex = playbackState.currentSegmentIndex,
                             annotations = annotations,
                             fontSizeSp = fontSizeSp,
+                            isPlaying = playbackState.isPlaying,
                             onDoubleTapSegment = onPlayFromSegment,
                             onLongPressSegment = onLongPressSegment,
                             onFootnoteClick = onFootnoteChipClick,

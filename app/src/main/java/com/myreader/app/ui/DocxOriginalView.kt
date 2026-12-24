@@ -1,6 +1,8 @@
 package com.myreader.app.ui
 
 import android.annotation.SuppressLint
+import android.view.MotionEvent
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -37,6 +39,7 @@ fun DocxOriginalView(
     currentSegmentIndex: Int,
     annotations: List<AnnotationItem>,
     fontSizeSp: Float,
+    isPlaying: Boolean = false,
     onDoubleTapSegment: (Int) -> Unit,
     onLongPressSegment: (SpeechSegment) -> Unit,
     onFootnoteClick: (String) -> Unit,
@@ -82,11 +85,11 @@ fun DocxOriginalView(
         wv.evaluateJavascript(js, null)
     }
 
-    LaunchedEffect(isPageLoaded, currentSegmentIndex, segments) {
+    LaunchedEffect(isPageLoaded, currentSegmentIndex, segments, isPlaying) {
         if (!isPageLoaded) return@LaunchedEffect
         val wv = webViewRef ?: return@LaunchedEffect
         val seg = currentSegment ?: return@LaunchedEffect
-        wv.evaluateJavascript("setActiveSegment(${seg.paragraphIndex}, ${seg.sentenceIndexInParagraph});", null)
+        wv.evaluateJavascript("setActiveSegment(${seg.paragraphIndex}, ${seg.sentenceIndexInParagraph}, $isPlaying);", null)
     }
 
     LaunchedEffect(isPageLoaded, annotations) {
@@ -108,6 +111,24 @@ fun DocxOriginalView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
             WebView(context).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                isVerticalScrollBarEnabled = true
+                isHorizontalScrollBarEnabled = false
+                isNestedScrollingEnabled = true
+                setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    false
+                }
                 settings.javaScriptEnabled = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false

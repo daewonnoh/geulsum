@@ -5,6 +5,9 @@
 ## [v0.9.32] - 2026-12-20
 - **고해상도 리마스터 앱 아이콘 적용**: `512×512` 리마스터 원본 기반으로 안드로이드 `mipmap`(mdpi~xxxhdpi), 공식 페이지(`docs/assets/icon.png`), 글숨 웹(`web/public/icon.png`) 아이콘 일괄 갱신 (글숨 Web `v0.0.5`)
 
+## [v0.9.39] - 2026-12-24
+- **원본 뷰(Markdown·TXT·EPUB·DOCX·HWPX) 스크롤 개선**: `DocxOriginalView`의 `WebView`에 `MATCH_PARENT` 레이아웃·`isNestedScrollingEnabled`·터치 인터셉트 방지를 적용해 스크롤 끊김을 해소하고, 낭독 중이 아닐 때는 자동 스크롤(`scrollIntoView`)이 사용자 스크롤을 방해하지 않도록 수정
+
 ## [v0.9.38] - 2026-12-21
 - **TMap 등 내비게이션 동시 사용 시 낭독 유지**: `AudioRecordingCallback`에서 TMap 아리아(NUGU)·빅스비 등의 `VOICE_RECOGNITION` 대기 마이크를 무시하고 실제 음성 녹음(`MIC`, `CAMCORDER`)만 감지
 - **내비·어시스턴트 스트림 제외 및 디바운스**: `MONITORED_USAGES`에서 `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`·`USAGE_ASSISTANT`를 제외하고 `450ms` 디바운스 및 `awaitingTransientResume` 경합 방지 적용
