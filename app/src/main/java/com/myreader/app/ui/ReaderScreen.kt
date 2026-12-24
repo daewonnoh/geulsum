@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,8 +38,12 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -85,6 +90,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -359,39 +365,58 @@ fun ReaderScreen(
                             }
                             DropdownMenu(
                                 expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false }
+                                onDismissRequest = { showOverflowMenu = false },
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = palette.surfaceElevated,
+                                border = BorderStroke(1.dp, palette.divider),
+                                shadowElevation = 10.dp,
+                                modifier = Modifier.widthIn(min = 256.dp, max = 292.dp)
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("성우 · 오디오 · 디자인 설정") },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onOpenSettings()
-                                    }
+                                // 상단 Prism 액센트 바 + 섹션 헤더
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                                        .width(34.dp)
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(Brush.horizontalGradient(PrismGradientColors))
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("하이라이트 · 메모 모아보기") },
+                                Text(
+                                    text = "문서 도구",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.mutedInk,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                                )
+
+                                OverflowMenuRow(
+                                    icon = Icons.Default.Bookmarks,
+                                    iconTint = palette.accent,
+                                    title = "하이라이트 · 메모 모아보기",
+                                    subtitle = "형광펜 · 음성 메모 · Markdown 공유",
+                                    badgeText = if (annotations.isNotEmpty()) "${annotations.size}건" else null,
                                     onClick = {
                                         showOverflowMenu = false
                                         onOpenAnnotations()
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("취침 타이머 (${playbackState.sleepTimerMode.labelKo})") },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showSleepTimerDialog = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("각주 모드 변경 (${ttsSettings.footnoteMode.shortLabelKo})") },
+                                OverflowMenuRow(
+                                    icon = Icons.Default.FormatQuote,
+                                    iconTint = Color(0xFF10B981),
+                                    title = "각주 읽기 모드",
+                                    subtitle = "탭하여 3가지 모드 전환",
+                                    badgeText = ttsSettings.footnoteMode.shortLabelKo,
                                     onClick = {
                                         showOverflowMenu = false
                                         onCycleFootnoteMode()
                                     }
                                 )
                                 if (document.format == DocumentFormat.PDF) {
-                                    DropdownMenuItem(
-                                        text = { Text("고정밀 한글 OCR로 다시 읽기") },
+                                    OverflowMenuRow(
+                                        icon = Icons.Default.DocumentScanner,
+                                        iconTint = Color(0xFF0EA5E9),
+                                        title = "한글 OCR 다시 읽기",
+                                        subtitle = "깨진 글자 · 스캔 PDF 정밀 재인식",
                                         onClick = {
                                             showOverflowMenu = false
                                             onReparseWithOcr()
@@ -399,24 +424,29 @@ fun ReaderScreen(
                                     )
                                 }
                                 if (document.format == DocumentFormat.PDF && viewMode == ReaderViewMode.ORIGINAL) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (isCropEditMode) "여백 자르기 닫기" else "PDF 여백 자르기") },
+                                    OverflowMenuRow(
+                                        icon = Icons.Default.Crop,
+                                        iconTint = Color(0xFFF59E0B),
+                                        title = if (isCropEditMode) "여백 자르기 닫기" else "PDF 여백 자르기",
+                                        subtitle = "상하좌우 여백을 잘라 화면 확대",
+                                        badgeText = if (isCropEditMode) "편집 중" else null,
                                         onClick = {
                                             showOverflowMenu = false
                                             onToggleCropEdit()
                                         }
                                     )
                                 }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("오프라인 음성 미리 받기 (캐싱)") },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onCacheDocumentAudio()
-                                    }
+
+                                HorizontalDivider(
+                                    color = palette.divider,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("MP3 오디오 파일 내보내기") },
+
+                                OverflowMenuRow(
+                                    icon = Icons.Default.AudioFile,
+                                    iconTint = Color(0xFF8B5CF6),
+                                    title = "MP3 오디오 내보내기",
+                                    subtitle = "전체 문서를 MP3 파일로 저장 · 공유",
                                     onClick = {
                                         showOverflowMenu = false
                                         onExportMp3()
@@ -881,6 +911,79 @@ private fun FloatingFootnoteCard(
             }
         }
     }
+}
+
+@Composable
+private fun OverflowMenuRow(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String? = null,
+    badgeText: String? = null,
+    onClick: () -> Unit
+) {
+    val palette = LocalReaderPalette.current
+    DropdownMenuItem(
+        onClick = onClick,
+        text = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(iconTint.copy(alpha = 0.16f))
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            fontSize = 11.sp,
+                            color = palette.mutedInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (badgeText != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = iconTint.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = badgeText,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = iconTint,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable
