@@ -36,4 +36,28 @@ class VersionComparatorTest {
         assertEquals("0.9.0", VersionComparator.normalize("  v0.9.0 "))
         assertEquals("1.2.3", VersionComparator.normalize("V1.2.3"))
     }
+
+    @Test
+    fun `parses release tag from redirected GitHub release URL`() {
+        assertEquals(
+            "v0.9.43",
+            AppUpdateManager.parseTagFromReleaseUrl("https://github.com/daewonnoh/geulsum/releases/tag/v0.9.43")
+        )
+        assertEquals(
+            "v1.0.0",
+            AppUpdateManager.parseTagFromReleaseUrl("https://github.com/daewonnoh/geulsum/releases/tag/v1.0.0?foo=bar")
+        )
+        assertEquals(
+            null,
+            AppUpdateManager.parseTagFromReleaseUrl("https://github.com/daewonnoh/geulsum/releases")
+        )
+    }
+
+    @Test
+    fun `builds fallback APK download URL from tag`() {
+        assertEquals(
+            "https://github.com/daewonnoh/geulsum/releases/download/v0.9.43/geulsum-v0.9.43.apk",
+            AppUpdateManager.buildFallbackApkDownloadUrl("daewonnoh", "geulsum", "v0.9.43")
+        )
+    }
 }

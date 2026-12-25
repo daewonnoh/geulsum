@@ -88,6 +88,34 @@ class SettingsRepository(context: Context) {
         }.apply()
     }
 
+    fun getLastUpdateCheckEpochMs(): Long {
+        return prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+    }
+
+    fun setLastUpdateCheckEpochMs(epochMs: Long) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, epochMs).apply()
+    }
+
+    fun isUpdateSnoozed(tag: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val snoozedTag = prefs.getString(KEY_SNOOZED_UPDATE_TAG, null) ?: return false
+        val untilMs = prefs.getLong(KEY_SNOOZED_UNTIL_MS, 0L)
+        return snoozedTag == tag && nowMs < untilMs
+    }
+
+    fun snoozeUpdate(tag: String, durationMs: Long, nowMs: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putString(KEY_SNOOZED_UPDATE_TAG, tag)
+            .putLong(KEY_SNOOZED_UNTIL_MS, nowMs + durationMs)
+            .apply()
+    }
+
+    fun clearSnoozedUpdate() {
+        prefs.edit()
+            .remove(KEY_SNOOZED_UPDATE_TAG)
+            .remove(KEY_SNOOZED_UNTIL_MS)
+            .apply()
+    }
+
     private fun loadTtsSettings(): TtsSettings {
         val raw = prefs.getString(KEY_TTS_SETTINGS, null) ?: return TtsSettings()
         return runCatching { json.decodeFromString<TtsSettings>(raw) }.getOrDefault(TtsSettings())
@@ -115,6 +143,9 @@ class SettingsRepository(context: Context) {
         private const val KEY_FONT_SIZE = "font_size_sp"
         private const val KEY_VIEW_MODE = "preferred_view_mode"
         private const val KEY_SKIPPED_UPDATE_TAG = "skipped_update_tag"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_epoch_ms"
+        private const val KEY_SNOOZED_UPDATE_TAG = "snoozed_update_tag"
+        private const val KEY_SNOOZED_UNTIL_MS = "snoozed_update_until_epoch_ms"
         private const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
     }
 }

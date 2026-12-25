@@ -250,6 +250,13 @@ fun AppUpdateDialogHost(
                             )
                         }
 
+                        Text(
+                            text = "지금 업데이트를 누르면 브라우저에서 최신 APK를 내려받아 바로 설치할 수 있습니다.",
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = palette.mutedInk
+                        )
+
                         TextButton(
                             onClick = { onSkipVersion(info.versionTag) },
                             modifier = Modifier.align(Alignment.End)
