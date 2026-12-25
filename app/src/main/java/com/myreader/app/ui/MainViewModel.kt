@@ -731,16 +731,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             val result = appUpdateManager.checkLatestRelease()
             result.onSuccess { checkResult ->
+                settingsRepository.setLastUpdateCheckEpochMs(System.currentTimeMillis())
                 when (checkResult) {
                     is UpdateCheckResult.UpdateAvailable -> {
+                        val tag = checkResult.info.versionTag
                         val skippedTag = settingsRepository.getSkippedUpdateTag()
-                        if (!manual && skippedTag == checkResult.info.versionTag) {
+                        if (!manual && skippedTag == tag) {
                             _updateState.value = UpdateUiState.Idle
                         } else {
+                            val snoozed = !manual && settingsRepository.isUpdateSnoozed(tag)
                             _updateState.value = UpdateUiState.Available(
                                 currentVersion = currentVersionName,
                                 info = checkResult.info,
-                                showDialog = manual
+                                showDialog = manual || !snoozed
                             )
                         }
                     }
@@ -795,7 +798,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissUpdateDialog() {
         when (val current = _updateState.value) {
-            is UpdateUiState.Available -> _updateState.value = current.copy(showDialog = false)
+            is UpdateUiState.Available -> {
+                settingsRepository.snoozeUpdate(
+                    tag = current.info.versionTag,
+                    durationMs = UPDATE_SNOOZE_DURATION_MS
+                )
+                _updateState.value = current.copy(showDialog = false)
+            }
             is UpdateUiState.UpToDate,
             is UpdateUiState.Error,
             is UpdateUiState.ReadyToInstall -> _updateState.value = UpdateUiState.Idle
@@ -826,7 +835,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onAppResumed() {
-        // 브라우저 기반 업데이트 방식으로 전환됨
+        val lastChecked = settingsRepository.getLastUpdateCheckEpochMs()
+        if (System.currentTimeMillis() - lastChecked >= UPDATE_RECHECK_INTERVAL_MS) {
+            checkForUpdates(manual = false)
+        }
     }
 
     fun openReleasePage(url: String = appUpdateManager.releasesPageUrl) {
@@ -862,5 +874,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
         voiceMemoManager.release()
         // 백그라운드/화면 꺼짐 중 Activity 회수에도 낭독이 계속되도록 ttsManager는 Application 수명주기로 유지
+    }
+
+    companion object {
+        private const val UPDATE_SNOOZE_DURATION_MS = 24L * 60L * 60L * 1000L
+        private const val UPDATE_RECHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     }
 }
