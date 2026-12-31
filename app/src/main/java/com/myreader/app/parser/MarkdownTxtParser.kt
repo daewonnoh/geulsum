@@ -467,6 +467,9 @@ object MarkdownTxtParser {
                 line-height: 1.8;
                 font-family: sans-serif;
                 word-break: keep-all;
+                -webkit-user-select: none;
+                user-select: none;
+                -webkit-touch-callout: none;
               }
               h1 { font-size: 1.45em; line-height: 1.4; margin: 1.1em 0 0.6em; }
               h2 { font-size: 1.25em; line-height: 1.45; margin: 1.0em 0 0.5em; }

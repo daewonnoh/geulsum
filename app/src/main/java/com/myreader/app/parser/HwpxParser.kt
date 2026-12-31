@@ -394,6 +394,9 @@ object HwpxParser {
                 font-family: -apple-system, BlinkMacSystemFont, "Noto Sans KR", sans-serif;
                 word-break: keep-all;
                 overflow-wrap: break-word;
+                -webkit-user-select: none;
+                user-select: none;
+                -webkit-touch-callout: none;
               }
               h1 { font-size: 1.35em; margin: 1.0em 0 0.45em; line-height: 1.35; }
               h2 { font-size: 1.18em; margin: 0.9em 0 0.4em; line-height: 1.4; }

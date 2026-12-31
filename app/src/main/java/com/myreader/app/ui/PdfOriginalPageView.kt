@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -350,6 +351,8 @@ private fun PdfPageCard(
                 CircularProgressIndicator(color = palette.accent)
             }
         } else {
+            val latestOnDoubleTap by rememberUpdatedState(onDoubleTapNormalized)
+            val latestOnLongPress by rememberUpdatedState(onLongPressNormalized)
             val ratio = pageData.bitmap.width.toFloat() / pageData.bitmap.height.toFloat().coerceAtLeast(1f)
             Box(
                 modifier = Modifier
@@ -360,12 +363,12 @@ private fun PdfPageCard(
                             onDoubleTap = { offset ->
                                 val nx = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                                 val ny = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
-                                onDoubleTapNormalized(nx, ny)
+                                latestOnDoubleTap(nx, ny)
                             },
                             onLongPress = { offset ->
                                 val nx = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                                 val ny = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
-                                onLongPressNormalized(nx, ny)
+                                latestOnLongPress(nx, ny)
                             }
                         )
                     }

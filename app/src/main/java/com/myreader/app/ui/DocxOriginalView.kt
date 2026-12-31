@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,11 @@ fun DocxOriginalView(
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var isPageLoaded by remember { mutableStateOf(false) }
+
+    val latestSegments by rememberUpdatedState(segments)
+    val latestOnDoubleTap by rememberUpdatedState(onDoubleTapSegment)
+    val latestOnLongPress by rememberUpdatedState(onLongPressSegment)
+    val latestOnFootnoteClick by rememberUpdatedState(onFootnoteClick)
 
     val currentSegment = segments.getOrNull(currentSegmentIndex)
 
@@ -134,37 +140,76 @@ fun DocxOriginalView(
                 settings.allowContentAccess = false
                 settings.builtInZoomControls = true
                 settings.displayZoomControls = false
+                isLongClickable = false
+                setOnLongClickListener { true }
                 addJavascriptInterface(
                     object {
                         @JavascriptInterface
                         fun onDoubleTapSegment(p: Int, s: Int) {
                             post {
-                                val idx = segments.indexOfFirst {
+                                val idx = latestSegments.indexOfFirst {
                                     !it.isFootnote && it.paragraphIndex == p && it.sentenceIndexInParagraph == s
                                 }
-                                if (idx >= 0) onDoubleTapSegment(idx)
+                                if (idx >= 0) latestOnDoubleTap(idx)
                             }
                         }
 
                         @JavascriptInterface
                         fun onLongPressSegment(p: Int, s: Int) {
                             post {
-                                val seg = segments.firstOrNull {
+                                val seg = latestSegments.firstOrNull {
                                     !it.isFootnote && it.paragraphIndex == p && it.sentenceIndexInParagraph == s
                                 }
-                                if (seg != null) onLongPressSegment(seg)
+                                if (seg != null) latestOnLongPress(seg)
                             }
                         }
 
                         @JavascriptInterface
                         fun onFootnoteClick(fnNum: String) {
-                            post { onFootnoteClick(fnNum) }
+                            post { latestOnFootnoteClick(fnNum) }
                         }
                     },
                     "DocxBridge"
                 )
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
+                        // 이미 저장된 문서(재파싱 전)에도 시스템 선택 메뉴 차단 및 14px 허용 롱프레스 즉시 적용
+                        view?.evaluateJavascript(
+                            """
+                            (function() {
+                              if (window.__geulsumTouchPatched) return;
+                              window.__geulsumTouchPatched = true;
+                              var st = document.createElement('style');
+                              st.textContent = 'html, body, .seg { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }';
+                              document.head.appendChild(st);
+                              var timer = null, startX = 0, startY = 0, activeSeg = null;
+                              function clearPress() { if (timer) { clearTimeout(timer); timer = null; } activeSeg = null; }
+                              document.addEventListener('pointerdown', function(e) {
+                                var seg = e.target && e.target.closest ? e.target.closest('.seg') : null;
+                                if (!seg) return;
+                                clearPress();
+                                activeSeg = seg;
+                                startX = e.clientX;
+                                startY = e.clientY;
+                                timer = setTimeout(function() {
+                                  var target = activeSeg;
+                                  clearPress();
+                                  if (target && window.DocxBridge) {
+                                    window.DocxBridge.onLongPressSegment(parseInt(target.dataset.p), parseInt(target.dataset.s));
+                                  }
+                                }, 420);
+                              }, true);
+                              document.addEventListener('pointermove', function(e) {
+                                if (!timer) return;
+                                if (Math.hypot(e.clientX - startX, e.clientY - startY) > 14) clearPress();
+                              }, true);
+                              document.addEventListener('pointerup', clearPress, true);
+                              document.addEventListener('pointercancel', clearPress, true);
+                              document.addEventListener('contextmenu', function(e) { e.preventDefault(); }, true);
+                            })();
+                            """.trimIndent(),
+                            null
+                        )
                         isPageLoaded = true
                     }
                 }
