@@ -74,4 +74,45 @@ class PdfHybridOcrFilterTest {
         assertTrue(merged.any { it.text.contains("소설제작기계") })
         assertFalse(merged.any { it.text.contains("pARobo") })
     }
+
+    @Test
+    fun mergePreservesOppositeColumnOcrLineInTwoColumnLayout() {
+        val boxLines = listOf(
+            PdfLineInfo(
+                pageIndex = 0,
+                text = "왼쪽 열의 정상 본문 줄입니다.",
+                left = 0.08f,
+                top = 0.20f,
+                right = 0.47f,
+                bottom = 0.22f,
+                fontSize = 10f,
+                hasRiskyFont = false
+            )
+        )
+        val ocrLines = listOf(
+            PdfLineInfo(
+                pageIndex = 0,
+                text = "왼쪽 열의 정상 본문 줄입니다.",
+                left = 0.08f,
+                top = 0.20f,
+                right = 0.47f,
+                bottom = 0.22f,
+                fontSize = 10f
+            ),
+            PdfLineInfo(
+                pageIndex = 0,
+                text = "오른쪽 열의 누락된 본문 줄입니다.",
+                left = 0.53f,
+                top = 0.20f,
+                right = 0.92f,
+                bottom = 0.22f,
+                fontSize = 10f
+            )
+        )
+
+        val merged = PdfOcrParser.mergeBoxAndOcrLines(boxLines, ocrLines)
+        assertEquals(2, merged.size)
+        assertTrue(merged.any { it.text.contains("왼쪽 열의 정상 본문") })
+        assertTrue(merged.any { it.text.contains("오른쪽 열의 누락된 본문") })
+    }
 }

@@ -108,6 +108,7 @@ object PdfParser {
         localFilePath: String?,
         cropMargins: CropMargins
     ): ParseResultWithQuality {
+        PdfToUnicodeCMapSanitizer.repairDocumentToUnicodeCMaps(pdDoc)
         val pageCount = pdDoc.numberOfPages
         val allPagesLines = ArrayList<List<PdfLineInfo>>(pageCount)
         val allPagesImageRects = ArrayList<List<TextRect>>(pageCount)
@@ -386,10 +387,10 @@ object PdfParser {
         private fun isRareCorruptedScript(ch: Char): Boolean {
             val code = ch.code
             // 콥트, 에티오피아, 캐나다 원주민 음절, 타이, 티베트, 확장 그리스/발음기호 등 깨진 CMap 블록
+            // (0x2E80..0x2FDF는 정상 학술 논문의 한자 강희부수 ⾦·⺠·⽑ 등이 포함되므로 제외)
             return code in 0x1200..0x19FF ||
                 code in 0x1D00..0x1FFF ||
-                code in 0x2C80..0x2CFF ||
-                code in 0x2E80..0x2FDF
+                code in 0x2C80..0x2CFF
         }
     }
 
