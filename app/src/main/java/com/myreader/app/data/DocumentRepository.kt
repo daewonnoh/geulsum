@@ -132,7 +132,7 @@ class DocumentRepository(
             } ?: CropMargins()
 
             if (format == DocumentFormat.PDF) {
-                val cacheFile = File(ocrCacheDir, "${entity.id}_v4.json")
+                val cacheFile = File(ocrCacheDir, "${entity.id}_v5.json")
                 if (!forceOcr && cacheFile.exists()) {
                     val cached = runCatching {
                         val payload = cacheJson.decodeFromString<CachedOcrPayload>(cacheFile.readText())
@@ -154,11 +154,12 @@ class DocumentRepository(
                     val qualityResult = runCatching {
                         PdfParser.parseWithQuality(file, entity.id, entity.title, crop)
                     }.getOrNull()
+                    // 사용자가 명시적으로 강제 OCR을 요청한 경우 정상 판정된 줄도 건너뛰지 않고 전체 페이지 OCR 수행
                     val ocrDoc = PdfOcrParser.parseHybrid(
                         file = file,
                         documentId = entity.id,
                         title = entity.title,
-                        pdfBoxPagesLines = qualityResult?.pagesLines,
+                        pdfBoxPagesLines = null,
                         pagesImageRects = qualityResult?.pagesImageRects,
                         cropMargins = crop,
                         onProgress = onOcrProgress
@@ -209,6 +210,7 @@ class DocumentRepository(
         runCatching { File(ocrCacheDir, "${docId}_v2.json").delete() }
         runCatching { File(ocrCacheDir, "${docId}_v3.json").delete() }
         runCatching { File(ocrCacheDir, "${docId}_v4.json").delete() }
+        runCatching { File(ocrCacheDir, "${docId}_v5.json").delete() }
     }
 
     suspend fun saveProgress(docId: String, segmentIndex: Int, totalSegments: Int) = withContext(Dispatchers.IO) {
@@ -222,6 +224,8 @@ class DocumentRepository(
         runCatching { File(ocrCacheDir, "${entity.id}.json").delete() }
         runCatching { File(ocrCacheDir, "${entity.id}_v2.json").delete() }
         runCatching { File(ocrCacheDir, "${entity.id}_v3.json").delete() }
+        runCatching { File(ocrCacheDir, "${entity.id}_v4.json").delete() }
+        runCatching { File(ocrCacheDir, "${entity.id}_v5.json").delete() }
         documentDao.deleteById(entity.id)
     }
 

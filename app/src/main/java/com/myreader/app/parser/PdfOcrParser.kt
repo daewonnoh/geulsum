@@ -170,7 +170,11 @@ object PdfOcrParser {
                     if (boxLines != null && boxLines.isNotEmpty() && pageCharCount >= 35) {
                         allPagesLines.add(mergeBoxAndOcrLines(boxLines, mergedOcrLines, pageImgRects))
                     } else {
-                        allPagesLines.add(mergedOcrLines.filterNot { isLikelyOcrGarbage(it.text) })
+                        allPagesLines.add(
+                            mergedOcrLines.filterNot {
+                                isInsideImageRects(it, pageImgRects) || isLikelyOcrGarbage(it.text)
+                            }
+                        )
                     }
                 }
             }
@@ -203,12 +207,12 @@ object PdfOcrParser {
         for (bLine in boxLines) {
             if (!bLine.hasRiskyFont) {
                 result.add(bLine)
-                // 대응하는 OCR 줄은 사용 처리
+                // 대응하는 OCR 줄은 사용 처리 (2단 열 충돌 방지를 위해 X좌표 겹침도 함께 확인)
                 val bMid = (bLine.top + bLine.bottom) * 0.5f
                 val bH = (bLine.bottom - bLine.top).coerceAtLeast(0.012f)
                 ocrLines.forEachIndexed { idx, oLine ->
                     val oMid = (oLine.top + oLine.bottom) * 0.5f
-                    if (kotlin.math.abs(bMid - oMid) <= bH * 0.85f) {
+                    if (kotlin.math.abs(bMid - oMid) <= bH * 0.85f && hasHorizontalOverlap(bLine, oLine)) {
                         usedOcr[idx] = true
                     }
                 }
@@ -216,7 +220,9 @@ object PdfOcrParser {
                 val bMid = (bLine.top + bLine.bottom) * 0.5f
                 val bH = (bLine.bottom - bLine.top).coerceAtLeast(0.012f)
                 val matchedIdx = ocrLines.indices.firstOrNull { idx ->
-                    !usedOcr[idx] && kotlin.math.abs(((ocrLines[idx].top + ocrLines[idx].bottom) * 0.5f) - bMid) <= bH * 1.1f
+                    !usedOcr[idx] &&
+                        kotlin.math.abs(((ocrLines[idx].top + ocrLines[idx].bottom) * 0.5f) - bMid) <= bH * 1.1f &&
+                        hasHorizontalOverlap(bLine, ocrLines[idx])
                 }
                 if (matchedIdx != null) {
                     usedOcr[matchedIdx] = true
@@ -245,6 +251,14 @@ object PdfOcrParser {
             }
         }
         return result
+    }
+
+    internal fun hasHorizontalOverlap(a: PdfLineInfo, b: PdfLineInfo): Boolean {
+        val interL = maxOf(a.left, b.left)
+        val interR = minOf(a.right, b.right)
+        if (interR <= interL) return false
+        val minW = minOf(a.right - a.left, b.right - b.left).coerceAtLeast(0.01f)
+        return (interR - interL) / minW >= 0.25f
     }
 
     internal fun isInsideImageRects(line: PdfLineInfo, imageRects: List<TextRect>): Boolean {
