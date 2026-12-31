@@ -106,4 +106,170 @@ class PdfLayoutAnalyzerTest {
         assertTrue("페이지 경계 '생성' + '한' 자연 연결", allText.contains("생성한 문학과"))
         assertTrue("줄 끝 '것이' + '다.' 자연 연결", allText.contains("제시할 것이다."))
     }
+
+    @Test
+    fun narrowGutterTwoColumnPaperReadsLeftColumnCompletelyBeforeRightColumn() {
+        // 사용자 스크린샷과 동일한 Elsevier 2단 논문 구조 (좁은 gutter ~0.028, 동일 Y 높이, 좁은 들여쓰기 ~0.018)
+        val rawFragments = listOf(
+            // 왼쪽 열: 1 Introduction + 2개 문단
+            PdfLineInfo(0, "1 Introduction", 0.080f, 0.060f, 0.240f, 0.080f, 12.0f),
+            PdfLineInfo(0, "The fruit tree industry constitutes a vital component of modern", 0.098f, 0.110f, 0.486f, 0.126f, 9.5f),
+            PdfLineInfo(0, "agriculture wherein accurate yield information is essential for optimiz-", 0.080f, 0.132f, 0.486f, 0.148f, 9.5f),
+            PdfLineInfo(0, "ing orchard productivity, improving resource use efficiency, and", 0.080f, 0.154f, 0.486f, 0.170f, 9.5f),
+            PdfLineInfo(0, "elevating economic returns (Ou et al., 2022; Guo et al., 2025a). In", 0.080f, 0.176f, 0.486f, 0.192f, 9.5f),
+            PdfLineInfo(0, "production systems (Dorj et al., 2017; Wang et al., 2025d).", 0.080f, 0.198f, 0.430f, 0.214f, 9.5f),
+            PdfLineInfo(0, "Historically, conventional orchard yield estimation has pre-", 0.098f, 0.220f, 0.486f, 0.236f, 9.5f),
+            PdfLineInfo(0, "dominantly relied upon manual visual assessment and indirect estima-", 0.080f, 0.242f, 0.486f, 0.258f, 9.5f),
+            // 오른쪽 열: 같은 Y 높이에 바로 배치 (gutter = 0.514 - 0.486 = 0.028)
+            PdfLineInfo(0, "tion methods with less attention paid to the systematic linkage", 0.514f, 0.110f, 0.920f, 0.126f, 9.5f),
+            PdfLineInfo(0, "among yield indicators and field deployment requirements.", 0.514f, 0.132f, 0.920f, 0.148f, 9.5f),
+            PdfLineInfo(0, "Compared with these studies, this review differs by linking", 0.514f, 0.154f, 0.920f, 0.170f, 9.5f),
+            PdfLineInfo(0, "framework. In addition, this review emphasizes the practical suit-", 0.514f, 0.176f, 0.920f, 0.192f, 9.5f),
+            PdfLineInfo(0, "ability and limitations in real production systems?", 0.514f, 0.198f, 0.780f, 0.214f, 9.5f),
+            PdfLineInfo(0, "The remainder of this review is organized as follows: Section 2", 0.532f, 0.220f, 0.920f, 0.236f, 9.5f),
+            PdfLineInfo(0, "details the systematic literature search strategy and prospects.", 0.514f, 0.242f, 0.920f, 0.258f, 9.5f)
+        )
+
+        // 1) mergeLineFragments가 좁은 2단 여백(0.028)을 절대 가로질러 합치지 않아야 함
+        val merged = PdfParser.mergeLineFragments(rawFragments)
+        assertEquals("좁은 2단 여백은 합쳐지지 않고 15줄 유지", 15, merged.size)
+        assertFalse(
+            "좌·우 열이 한 줄로 합쳐지면 안 됨",
+            merged.any { it.text.contains("elevating economic returns") && it.text.contains("framework. In addition") }
+        )
+
+        // 2) 전체 레이아웃 분석: 왼쪽 단 전체 -> 오른쪽 단 전체 순서 + 하이픈 열 넘김 복원 + 문단 분리
+        val doc = PdfLayoutAnalyzer.analyze(
+            pagesLines = listOf(merged),
+            documentId = "pdf_elsevier_2col",
+            title = "Elsevier 2단 테스트"
+        )
+        val allText = doc.paragraphs.joinToString("\n\n") { it.text }
+
+        val left1 = allText.indexOf("elevating economic returns")
+        val left2 = allText.indexOf("Historically, conventional orchard")
+        val right1 = allText.indexOf("framework. In addition")
+        val right2 = allText.indexOf("The remainder of this review")
+
+        assertTrue("왼쪽 1문단 < 왼쪽 2문단 < 오른쪽 1문단 < 오른쪽 2문단", left1 in 0 until left2 && left2 < right1 && right1 < right2)
+        assertTrue("왼쪽 끝 'estima-'와 오른쪽 첫 줄 'tion' 자연 연결", allText.contains("indirect estimation methods"))
+        assertTrue("문단 경계 유지(최소 4개 문단: 제목 + 좌1 + 좌2/우1연속 + 우2)", doc.paragraphs.size >= 4)
+    }
+
+    @Test
+    fun handlesMidPageFullWidthFigureAndOffCenterGutter() {
+        // 비대칭 여백 (splitX ≈ 0.455) + 페이지 중간 full-width 그림 캡션이 있는 2단 페이지
+        val pageLines = listOf(
+            // 상단 2단 밴드
+            PdfLineInfo(0, "Upper left column line one with full prose width.", 0.05f, 0.10f, 0.44f, 0.12f, 9.5f),
+            PdfLineInfo(0, "Upper left column line two continues here.", 0.05f, 0.13f, 0.44f, 0.15f, 9.5f),
+            PdfLineInfo(0, "Upper left column line three ends band.", 0.05f, 0.16f, 0.44f, 0.18f, 9.5f),
+            PdfLineInfo(0, "Upper right column line one with full prose width.", 0.47f, 0.10f, 0.88f, 0.12f, 9.5f),
+            PdfLineInfo(0, "Upper right column line two continues here.", 0.47f, 0.13f, 0.88f, 0.15f, 9.5f),
+            PdfLineInfo(0, "Upper right column line three ends band.", 0.47f, 0.16f, 0.88f, 0.18f, 9.5f),
+            // 중간 full-width 그림 캡션
+            PdfLineInfo(0, "Figure 2. Full-width system overview across both columns.", 0.08f, 0.45f, 0.85f, 0.47f, 9.0f),
+            // 하단 2단 밴드
+            PdfLineInfo(0, "Lower left column line one starts below figure.", 0.05f, 0.55f, 0.44f, 0.57f, 9.5f),
+            PdfLineInfo(0, "Lower left column line two ends lower left.", 0.05f, 0.58f, 0.44f, 0.60f, 9.5f),
+            PdfLineInfo(0, "Lower right column line one starts below figure.", 0.47f, 0.55f, 0.88f, 0.57f, 9.5f),
+            PdfLineInfo(0, "Lower right column line two ends page.", 0.47f, 0.58f, 0.88f, 0.60f, 9.5f)
+        )
+
+        val ordered = PdfLayoutAnalyzer.orderColumns(pageLines)
+        val texts = ordered.map { it.text }
+        val ul3 = texts.indexOfFirst { it.startsWith("Upper left column line three") }
+        val ur1 = texts.indexOfFirst { it.startsWith("Upper right column line one") }
+        val fig = texts.indexOfFirst { it.startsWith("Figure 2.") }
+        val ll1 = texts.indexOfFirst { it.startsWith("Lower left column line one") }
+        val lr1 = texts.indexOfFirst { it.startsWith("Lower right column line one") }
+
+        assertTrue("상단 좌 -> 상단 우 -> 중간 그림 -> 하단 좌 -> 하단 우", ul3 < ur1 && ur1 < fig && fig < ll1 && ll1 < lr1)
+    }
+
+    @Test
+    fun usesDocumentContextForShortLastPageOfTwoColumnPaper() {
+        val page1 = listOf(
+            PdfLineInfo(0, "Page 1 left column line one with ample text width.", 0.08f, 0.15f, 0.48f, 0.17f, 9.5f),
+            PdfLineInfo(0, "Page 1 left column line two with ample text width.", 0.08f, 0.18f, 0.48f, 0.20f, 9.5f),
+            PdfLineInfo(0, "Page 1 left column line three with ample text width.", 0.08f, 0.21f, 0.48f, 0.23f, 9.5f),
+            PdfLineInfo(0, "Page 1 left column line four ends left column.", 0.08f, 0.24f, 0.48f, 0.26f, 9.5f),
+            PdfLineInfo(0, "Page 1 right column line one with ample text width.", 0.52f, 0.15f, 0.92f, 0.17f, 9.5f),
+            PdfLineInfo(0, "Page 1 right column line two with ample text width.", 0.52f, 0.18f, 0.92f, 0.20f, 9.5f),
+            PdfLineInfo(0, "Page 1 right column line three with ample text width.", 0.52f, 0.21f, 0.92f, 0.23f, 9.5f),
+            PdfLineInfo(0, "Page 1 right column line four ends right column.", 0.52f, 0.24f, 0.92f, 0.26f, 9.5f)
+        )
+        // 마지막 페이지: 왼쪽 열 4줄, 오른쪽 열 2줄뿐이지만 문서 전체가 2단이므로 2단 순서 유지해야 함
+        val page2 = listOf(
+            PdfLineInfo(1, "Last page left line one.", 0.08f, 0.15f, 0.48f, 0.17f, 9.5f),
+            PdfLineInfo(1, "Last page left line two.", 0.08f, 0.18f, 0.48f, 0.20f, 9.5f),
+            PdfLineInfo(1, "Last page left line three.", 0.08f, 0.21f, 0.48f, 0.23f, 9.5f),
+            PdfLineInfo(1, "Last page left line four.", 0.08f, 0.24f, 0.48f, 0.26f, 9.5f),
+            PdfLineInfo(1, "Last page right line one.", 0.52f, 0.15f, 0.92f, 0.17f, 9.5f),
+            PdfLineInfo(1, "Last page right line two.", 0.52f, 0.18f, 0.92f, 0.20f, 9.5f)
+        )
+
+        val doc = PdfLayoutAnalyzer.analyze(
+            pagesLines = listOf(page1, page2),
+            documentId = "pdf_2col_last",
+            title = "마지막 페이지 2단 테스트"
+        )
+        val allText = doc.paragraphs.joinToString("\n") { it.text }
+        val lastLeft4 = allText.indexOf("Last page left line four")
+        val lastRight1 = allText.indexOf("Last page right line one")
+        assertTrue("마지막 페이지도 왼쪽 열이 오른쪽 열보다 먼저 읽혀야 함", lastLeft4 in 0 until lastRight1)
+    }
+
+    @Test
+    fun keepsSingleColumnPaperWithSmallTwoColumnTableInTopToBottomOrder() {
+        val pageLines = listOf(
+            PdfLineInfo(0, "Single column body paragraph line one spanning across the page.", 0.10f, 0.12f, 0.90f, 0.14f, 10.0f),
+            PdfLineInfo(0, "Single column body paragraph line two spanning across the page.", 0.10f, 0.15f, 0.90f, 0.17f, 10.0f),
+            PdfLineInfo(0, "Single column body paragraph line three spanning across the page.", 0.10f, 0.18f, 0.90f, 0.20f, 10.0f),
+            PdfLineInfo(0, "Single column body paragraph line four spanning across the page.", 0.10f, 0.21f, 0.90f, 0.23f, 10.0f),
+            PdfLineInfo(0, "Single column body paragraph line five spanning across the page.", 0.10f, 0.24f, 0.90f, 0.26f, 10.0f),
+            PdfLineInfo(0, "Single column body paragraph line six spanning across the page.", 0.10f, 0.27f, 0.90f, 0.29f, 10.0f),
+            // 좁은 2열 요약 표 (3행)
+            PdfLineInfo(0, "Metric A", 0.15f, 0.35f, 0.32f, 0.37f, 9.5f),
+            PdfLineInfo(0, "95.2%", 0.58f, 0.35f, 0.68f, 0.37f, 9.5f),
+            PdfLineInfo(0, "Metric B", 0.15f, 0.38f, 0.32f, 0.40f, 9.5f),
+            PdfLineInfo(0, "97.4%", 0.58f, 0.38f, 0.68f, 0.40f, 9.5f),
+            PdfLineInfo(0, "Metric C", 0.15f, 0.41f, 0.32f, 0.43f, 9.5f),
+            PdfLineInfo(0, "98.1%", 0.58f, 0.41f, 0.68f, 0.43f, 9.5f),
+            PdfLineInfo(0, "Single column body continues after the table across the page.", 0.10f, 0.48f, 0.90f, 0.50f, 10.0f)
+        )
+
+        val ordered = PdfLayoutAnalyzer.orderColumns(pageLines)
+        val texts = ordered.map { it.text }
+        val metricA = texts.indexOf("Metric A")
+        val valA = texts.indexOf("95.2%")
+        val metricB = texts.indexOf("Metric B")
+        assertTrue("1단 논문의 작은 2열 표는 행 순서(Metric A -> 95.2% -> Metric B)로 유지", metricA < valA && valA < metricB)
+    }
+
+    @Test
+    fun horizontalGlyphGapSplitterSeparatesFusedTwoColumnRowWithoutSplittingNormalSpaces() {
+        // PDFBox writeString이 A4(595pt) 2단 논문의 좌단 + 16pt(2.69%) 좁은 여백 + 우단을 한 줄로 합쳐 넘긴 상황 시뮬레이션
+        val pageWidth = 595f
+        val fontNorm = 9.5f / pageWidth
+        val splitThreshold = (fontNorm * 1.15f).coerceIn(0.014f, 0.022f) // ~0.0184 (~11pt)
+
+        // 토큰 0..2: 좌단 단어 3개 (일반 공백 3pt = 0.005, justified 넓은 공백 7pt = 0.0118)
+        // 토큰 3..5: 우단 단어 3개 (좌단 끝 288pt -> 우단 시작 304pt, gap = 16pt = 0.0269)
+        val starts = floatArrayOf(48f, 120f, 200f, 304f, 385f, 468f)
+        val ends = floatArrayOf(117f, 193f, 288f, 381f, 462f, 545f)
+        val blanks = booleanArrayOf(false, false, false, false, false, false)
+
+        val ranges = PdfParser.splitIndexRangesByHorizontalGap(
+            starts = starts,
+            ends = ends,
+            isBlank = blanks,
+            pageWidth = pageWidth,
+            splitThresholdNorm = splitThreshold
+        )
+
+        assertEquals("좌단(0..2)과 우단(3..5) 2개 세그먼트로 정확히 분리", 2, ranges.size)
+        assertEquals(0..2, ranges[0])
+        assertEquals(3..5, ranges[1])
+    }
 }

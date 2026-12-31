@@ -54,6 +54,7 @@ object PdfOcrParser {
     ): ParsedDocument = withContext(Dispatchers.IO) {
         val recognizer = TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
         val allPagesLines = mutableListOf<List<PdfLineInfo>>()
+        val boxDocSplitX = pdfBoxPagesLines?.let { PdfLayoutAnalyzer.detectDocumentSplitX(it) }
 
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             PdfRenderer(fd).use { renderer ->
@@ -103,7 +104,42 @@ object PdfOcrParser {
                                 val charRects = ArrayList<TextRect?>(rawText.length)
                                 val elements = line.elements
                                 if (elements.isNotEmpty()) {
-                                    val sb = StringBuilder()
+                                    // 2단 논문에서 ML Kit이 좌·우 열을 한 줄로 묶은 경우, 단어 간 큰 수평 간격에서 분리
+                                    val estFontNorm = (lineBox.height() / bmpW).coerceIn(0.008f, 0.04f)
+                                    val splitThreshold = (estFontNorm * 1.15f).coerceIn(0.014f, 0.022f)
+                                    val segSb = StringBuilder()
+                                    val segCharRects = ArrayList<TextRect?>()
+                                    var segLeft = 1f
+                                    var segTop = 1f
+                                    var segRight = 0f
+                                    var segBottom = 0f
+                                    var prevElRight = Float.NaN
+
+                                    fun flushOcrSegment() {
+                                        val assembled = segSb.toString().trim()
+                                        if (assembled.isNotEmpty()) {
+                                            pageLines.add(
+                                                PdfLineInfo(
+                                                    pageIndex = pageIndex,
+                                                    text = assembled,
+                                                    left = segLeft.coerceIn(0f, 1f),
+                                                    top = segTop.coerceIn(0f, 1f),
+                                                    right = segRight.coerceIn(0f, 1f),
+                                                    bottom = segBottom.coerceIn(0f, 1f),
+                                                    fontSize = estFontSize,
+                                                    charRects = segCharRects.toList()
+                                                )
+                                            )
+                                        }
+                                        segSb.clear()
+                                        segCharRects.clear()
+                                        segLeft = 1f
+                                        segTop = 1f
+                                        segRight = 0f
+                                        segBottom = 0f
+                                        prevElRight = Float.NaN
+                                    }
+
                                     for (el in elements) {
                                         val elText = el.text
                                         val eb = el.boundingBox
@@ -118,30 +154,24 @@ object PdfOcrParser {
                                         } else {
                                             TextRect(pageIndex, l, t, r, b)
                                         }
-                                        if (sb.isNotEmpty()) {
-                                            sb.append(' ')
-                                            charRects.add(null)
+                                        if (!prevElRight.isNaN() && (elRect.left - prevElRight) >= splitThreshold) {
+                                            flushOcrSegment()
                                         }
-                                        sb.append(elText)
+                                        if (segSb.isNotEmpty()) {
+                                            segSb.append(' ')
+                                            segCharRects.add(null)
+                                        }
+                                        segSb.append(elText)
                                         for (ch in elText) {
-                                            charRects.add(if (ch.isWhitespace()) null else elRect)
+                                            segCharRects.add(if (ch.isWhitespace()) null else elRect)
                                         }
+                                        segLeft = minOf(segLeft, elRect.left)
+                                        segTop = minOf(segTop, elRect.top)
+                                        segRight = maxOf(segRight, elRect.right)
+                                        segBottom = maxOf(segBottom, elRect.bottom)
+                                        prevElRight = maxOf(if (prevElRight.isNaN()) elRect.right else prevElRight, elRect.right)
                                     }
-                                    val assembled = sb.toString().trim()
-                                    if (assembled.isNotEmpty()) {
-                                        pageLines.add(
-                                            PdfLineInfo(
-                                                pageIndex = pageIndex,
-                                                text = assembled,
-                                                left = l,
-                                                top = t,
-                                                right = r,
-                                                bottom = b,
-                                                fontSize = estFontSize,
-                                                charRects = charRects
-                                            )
-                                        )
-                                    }
+                                    flushOcrSegment()
                                 } else {
                                     val fallback = TextRect(pageIndex, l, t, r, b)
                                     for (ch in rawText) {
@@ -165,7 +195,8 @@ object PdfOcrParser {
                     } finally {
                         bmp.recycle()
                     }
-                    val mergedOcrLines = PdfParser.mergeLineFragments(pageLines)
+                    val ocrSplitX = PdfLayoutAnalyzer.detectPageGutter(pageLines, boxDocSplitX)?.splitX ?: boxDocSplitX
+                    val mergedOcrLines = PdfParser.mergeLineFragments(pageLines, ocrSplitX)
                     val pageImgRects = pagesImageRects?.getOrNull(pageIndex).orEmpty()
                     if (boxLines != null && boxLines.isNotEmpty() && pageCharCount >= 35) {
                         allPagesLines.add(mergeBoxAndOcrLines(boxLines, mergedOcrLines, pageImgRects))

@@ -110,7 +110,7 @@ object PdfParser {
     ): ParseResultWithQuality {
         PdfToUnicodeCMapSanitizer.repairDocumentToUnicodeCMaps(pdDoc)
         val pageCount = pdDoc.numberOfPages
-        val allPagesLines = ArrayList<List<PdfLineInfo>>(pageCount)
+        val rawPagesLines = ArrayList<List<PdfLineInfo>>(pageCount)
         val allPagesImageRects = ArrayList<List<TextRect>>(pageCount)
         var totalGlyphs = 0
         var corruptedGlyphs = 0
@@ -133,11 +133,17 @@ object PdfParser {
             corruptedGlyphs += collector.corruptedGlyphs
             rareUnicodeCount += collector.rareUnicodeCount
             if (collector.hasRiskyKoreanCmapFont) hasRiskyKoreanCmapFont = true
-            allPagesLines.add(mergeLineFragments(collector.lines))
+            rawPagesLines.add(collector.lines)
 
             val imgCollector = ImageRectCollector(pageIndex, pageWidth, pageHeight)
             runCatching { imgCollector.processPage(page) }
             allPagesImageRects.add(imgCollector.rects)
+        }
+
+        val docSplitX = PdfLayoutAnalyzer.detectDocumentSplitX(rawPagesLines)
+        val allPagesLines = rawPagesLines.map { pageFragments ->
+            val pageSplitX = PdfLayoutAnalyzer.detectPageGutter(pageFragments, docSplitX)?.splitX ?: docSplitX
+            mergeLineFragments(pageFragments, pageSplitX)
         }
 
         val doc = PdfLayoutAnalyzer.analyze(
@@ -163,10 +169,16 @@ object PdfParser {
     /**
      * PDFTextStripper.writeString()이 같은 줄을 폰트/자간 변화로 여러 조각(Fragment)으로
      * 쪼개 호출하는 경우를 방지하기 위해, 같은 Y 기준선의 조각들을 X좌표 순으로 한 줄로 병합합니다.
-     * (단, 수평 간격이 0.08 이상 크게 벌어지면 실제 2단 열 경계로 유지)
+     * - 2단 논문의 수직 여백(splitX)을 가로지르는 조각은 절대로 병합하지 않아 좌·우 열이 합쳐지는 현상을 차단합니다.
      */
-    internal fun mergeLineFragments(fragments: List<PdfLineInfo>): List<PdfLineInfo> {
+    internal fun mergeLineFragments(
+        fragments: List<PdfLineInfo>,
+        splitX: Float? = null
+    ): List<PdfLineInfo> {
         if (fragments.size <= 1) return fragments
+        val effectiveSplitX = splitX ?: PdfLayoutAnalyzer.detectPageGutter(fragments)?.splitX
+        val maxMergeGap = if (effectiveSplitX != null) 0.045f else 0.055f
+
         val sorted = fragments.sortedWith(compareBy<PdfLineInfo> { (it.top + it.bottom) * 0.5f }.thenBy { it.left })
         val groups = mutableListOf<MutableList<PdfLineInfo>>()
 
@@ -193,8 +205,12 @@ object PdfParser {
             for (i in 1 until group.size) {
                 val next = group[i]
                 val gap = next.left - cur.right
-                // 수평 간격이 페이지 폭의 8% 미만이면 같은 열의 한 줄로 병합
-                if (gap < 0.08f) {
+                val crossesColumnGutter = effectiveSplitX != null &&
+                    cur.right <= effectiveSplitX + 0.012f &&
+                    next.left >= effectiveSplitX - 0.012f &&
+                    gap >= 0.012f
+                // 2단 열 경계를 넘지 않고 수평 간격이 좁은 조각만 같은 열의 한 줄로 병합
+                if (!crossesColumnGutter && gap < maxMergeGap) {
                     val needSpace = gap > 0.004f && !cur.text.endsWith(" ") && !next.text.startsWith(" ")
                     val sep = if (needSpace) " " else ""
                     val baseOffset = cur.text.length + sep.length
@@ -229,6 +245,44 @@ object PdfParser {
         return mergedLines
     }
 
+    /**
+     * 같은 Y 기준선에 정렬된 글리프 좌표 배열에서 수평 간격(열 여백)이 splitThresholdNorm 이상인
+     * 지점을 찾아 독립된 세그먼트 인덱스 범위들로 분리합니다.
+     */
+    internal fun splitIndexRangesByHorizontalGap(
+        starts: FloatArray,
+        ends: FloatArray,
+        isBlank: BooleanArray,
+        pageWidth: Float,
+        splitThresholdNorm: Float
+    ): List<IntRange> {
+        val result = mutableListOf<IntRange>()
+        var segStart = 0
+        var segHasNonBlank = false
+        var lastNonBlankEndX = Float.NaN
+        val safePageW = pageWidth.coerceAtLeast(1f)
+
+        for (i in starts.indices) {
+            val blank = isBlank[i]
+            if (!blank && !lastNonBlankEndX.isNaN()) {
+                val gapNorm = (starts[i] - lastNonBlankEndX) / safePageW
+                if (gapNorm >= splitThresholdNorm && segHasNonBlank) {
+                    result.add(segStart until i)
+                    segStart = i
+                    segHasNonBlank = false
+                }
+            }
+            if (!blank) {
+                segHasNonBlank = true
+                lastNonBlankEndX = if (lastNonBlankEndX.isNaN()) ends[i] else maxOf(lastNonBlankEndX, ends[i])
+            }
+        }
+        if (segHasNonBlank && segStart < starts.size) {
+            result.add(segStart until starts.size)
+        }
+        return result
+    }
+
     private class CoordinateLineStripper(
         private val pageIndex: Int,
         private val pageWidth: Float,
@@ -243,6 +297,45 @@ object PdfParser {
 
         override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
             if (textPositions.isNullOrEmpty()) return
+
+            // PDFTextStripper(sortByPosition=true)가 2단 논문의 좌·우 열을 한 줄로 합쳐 넘기는 경우를 방지하기 위해
+            // 인접 비공백 글리프 사이에 큰 수평 간격(열 여백)이 있으면 독립된 세그먼트로 분리합니다.
+            val nonBlankPositions = textPositions.filter { !it.unicode.isNullOrBlank() }
+            if (nonBlankPositions.isEmpty()) return
+
+            val allFontSizes = nonBlankPositions.map { it.fontSizeInPt }.filter { it > 0f }.sorted()
+            val rowMedianFont = if (allFontSizes.isNotEmpty()) allFontSizes[allFontSizes.size / 2] else 10f
+            val fontNorm = (rowMedianFont / pageWidth).coerceIn(0.008f, 0.04f)
+            val splitThreshold = (fontNorm * 1.15f).coerceIn(0.014f, 0.022f)
+
+            val sortedPositions = textPositions.sortedBy { it.xDirAdj }
+            val segments = splitPositionsByHorizontalGap(sortedPositions, splitThreshold)
+            if (segments.size <= 1) {
+                emitLineFromPositions(text, textPositions)
+            } else {
+                for (seg in segments) {
+                    emitLineFromPositions(explicitText = null, textPositions = seg)
+                }
+            }
+        }
+
+        private fun splitPositionsByHorizontalGap(
+            positions: List<TextPosition>,
+            splitThresholdNorm: Float
+        ): List<List<TextPosition>> {
+            val n = positions.size
+            val starts = FloatArray(n) { positions[it].xDirAdj }
+            val ends = FloatArray(n) { positions[it].xDirAdj + positions[it].widthDirAdj }
+            val blanks = BooleanArray(n) { positions[it].unicode.isNullOrBlank() }
+            val ranges = splitIndexRangesByHorizontalGap(starts, ends, blanks, pageWidth, splitThresholdNorm)
+            return ranges.map { r -> positions.subList(r.first, r.last + 1) }
+        }
+
+        private fun emitLineFromPositions(
+            explicitText: String?,
+            textPositions: List<TextPosition>
+        ) {
+            if (textPositions.isEmpty()) return
             var lineSevereBad = 0
             var linePuaCount = 0
             var lineNonSpace = 0
@@ -282,16 +375,18 @@ object PdfParser {
                 puaCount = linePuaCount,
                 nonSpaceLen = lineNonSpace
             )
-            val normalizedRaw = text?.let { Normalizer.normalize(it, Normalizer.Form.NFC) }?.trim() ?: return
+
+            val validPositions = textPositions.filter { !it.unicode.isNullOrBlank() }
+            if (validPositions.isEmpty()) return
+
+            val assembledText = explicitText ?: assembleTextFromPositions(textPositions)
+            val normalizedRaw = Normalizer.normalize(assembledText, Normalizer.Form.NFC).trim()
             val raw = normalizedRaw
                 .replace(Regex("[\\uE000-\\uF8FF]"), " ")
                 .replace(Regex("[\\u0000-\\u001F\\uFFFD]"), "")
                 .replace(Regex("\\s{2,}"), " ")
                 .trim()
             if (raw.isEmpty()) return
-
-            val validPositions = textPositions.filter { !it.unicode.isNullOrBlank() }
-            if (validPositions.isEmpty()) return
 
             val left = (validPositions.minOf { it.xDirAdj } / pageWidth).coerceIn(0f, 1f)
             val right = (validPositions.maxOf { it.xDirAdj + it.widthDirAdj } / pageWidth).coerceIn(0f, 1f)
@@ -337,36 +432,7 @@ object PdfParser {
                 }
             }
 
-            val charRects = ArrayList<TextRect?>(raw.length)
-            val fullRects = ArrayList<TextRect?>()
-            val fullText = StringBuilder()
-            for (tp in textPositions) {
-                val u = tp.unicode ?: continue
-                if (u.isEmpty()) continue
-                val tpRect = if (u.isBlank()) {
-                    null
-                } else {
-                    TextRect(
-                        pageIndex = pageIndex,
-                        left = (tp.xDirAdj / pageWidth).coerceIn(0f, 1f),
-                        top = ((tp.yDirAdj - tp.heightDir) / pageHeight).coerceIn(0f, 1f),
-                        right = ((tp.xDirAdj + tp.widthDirAdj) / pageWidth).coerceIn(0f, 1f),
-                        bottom = (tp.yDirAdj / pageHeight).coerceIn(0f, 1f)
-                    )
-                }
-                for (ch in u) {
-                    fullText.append(ch)
-                    fullRects.add(tpRect)
-                }
-            }
-            val fullStr = fullText.toString()
-            val firstNonWs = fullStr.indexOfFirst { !it.isWhitespace() }
-            val lastNonWs = fullStr.indexOfLast { !it.isWhitespace() }
-            if (firstNonWs >= 0 && lastNonWs >= firstNonWs) {
-                for (idx in firstNonWs..lastNonWs) {
-                    charRects.add(fullRects[idx])
-                }
-            }
+            val charRects = buildCharRectsFromPositions(textPositions)
 
             lines.add(
                 PdfLineInfo(
@@ -382,6 +448,111 @@ object PdfParser {
                     hasRiskyFont = lineHasRiskyFont
                 )
             )
+        }
+
+        private fun assembleTextFromPositions(positions: List<TextPosition>): String {
+            val sb = StringBuilder()
+            var prevEndX = Float.NaN
+            var prevSpaceW = 0f
+            var prevLastChar: Char? = null
+
+            for (tp in positions) {
+                val u = tp.unicode ?: continue
+                if (u.isEmpty()) continue
+                val isBlank = u.isBlank()
+                if (!isBlank && !prevEndX.isNaN() && sb.isNotEmpty() && !sb.last().isWhitespace()) {
+                    val gap = tp.xDirAdj - prevEndX
+                    val spaceW = tp.widthOfSpace.takeIf { it > 0.5f }
+                        ?: prevSpaceW.takeIf { it > 0.5f }
+                        ?: (tp.fontSizeInPt * 0.25f)
+                    val firstCh = u.first()
+                    val bothHangul = prevLastChar != null &&
+                        prevLastChar in '\uAC00'..'\uD7A3' &&
+                        firstCh in '\uAC00'..'\uD7A3'
+                    val spaceFactor = if (bothHangul) 0.58f else 0.42f
+                    if (gap > maxOf(spaceW * spaceFactor, tp.fontSizeInPt * 0.13f)) {
+                        sb.append(' ')
+                    }
+                }
+                sb.append(if (isBlank) " " else u)
+                if (!isBlank) {
+                    val endX = tp.xDirAdj + tp.widthDirAdj
+                    prevEndX = if (prevEndX.isNaN()) endX else maxOf(prevEndX, endX)
+                    prevSpaceW = tp.widthOfSpace.takeIf { it > 0.5f } ?: prevSpaceW
+                    prevLastChar = u.last()
+                }
+            }
+            return sb.toString()
+        }
+
+        private fun buildCharRectsFromPositions(positions: List<TextPosition>): List<TextRect?> {
+            val fullRects = ArrayList<TextRect?>()
+            val fullText = StringBuilder()
+            var prevEndX = Float.NaN
+            var prevSpaceW = 0f
+            var prevLastChar: Char? = null
+
+            for (tp in positions) {
+                val u = tp.unicode ?: continue
+                if (u.isEmpty()) continue
+                val isBlank = u.isBlank()
+                if (!isBlank && !prevEndX.isNaN() && fullText.isNotEmpty() && !fullText.last().isWhitespace()) {
+                    val gap = tp.xDirAdj - prevEndX
+                    val spaceW = tp.widthOfSpace.takeIf { it > 0.5f }
+                        ?: prevSpaceW.takeIf { it > 0.5f }
+                        ?: (tp.fontSizeInPt * 0.25f)
+                    val firstCh = u.first()
+                    val bothHangul = prevLastChar != null &&
+                        prevLastChar in '\uAC00'..'\uD7A3' &&
+                        firstCh in '\uAC00'..'\uD7A3'
+                    val spaceFactor = if (bothHangul) 0.58f else 0.42f
+                    if (gap > maxOf(spaceW * spaceFactor, tp.fontSizeInPt * 0.13f)) {
+                        fullText.append(' ')
+                        fullRects.add(null)
+                    }
+                }
+                val tpRect = if (isBlank) {
+                    null
+                } else {
+                    TextRect(
+                        pageIndex = pageIndex,
+                        left = (tp.xDirAdj / pageWidth).coerceIn(0f, 1f),
+                        top = ((tp.yDirAdj - tp.heightDir) / pageHeight).coerceIn(0f, 1f),
+                        right = ((tp.xDirAdj + tp.widthDirAdj) / pageWidth).coerceIn(0f, 1f),
+                        bottom = (tp.yDirAdj / pageHeight).coerceIn(0f, 1f)
+                    )
+                }
+                for (ch in u) {
+                    fullText.append(ch)
+                    fullRects.add(tpRect)
+                }
+                if (!isBlank) {
+                    val endX = tp.xDirAdj + tp.widthDirAdj
+                    prevEndX = if (prevEndX.isNaN()) endX else maxOf(prevEndX, endX)
+                    prevSpaceW = tp.widthOfSpace.takeIf { it > 0.5f } ?: prevSpaceW
+                    prevLastChar = u.last()
+                }
+            }
+            val fullStr = fullText.toString()
+            val firstNonWs = fullStr.indexOfFirst { !it.isWhitespace() }
+            val lastNonWs = fullStr.indexOfLast { !it.isWhitespace() }
+            val charRects = ArrayList<TextRect?>()
+            if (firstNonWs >= 0 && lastNonWs >= firstNonWs) {
+                var prevWs = false
+                for (idx in firstNonWs..lastNonWs) {
+                    val ch = fullStr[idx]
+                    if (ch.isWhitespace()) {
+                        if (!prevWs) {
+                            charRects.add(null)
+                            prevWs = true
+                        }
+                    } else {
+                        charRects.add(fullRects[idx])
+                        prevWs = false
+                    }
+                }
+            }
+            return charRects
         }
 
         private fun isRareCorruptedScript(ch: Char): Boolean {
