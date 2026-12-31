@@ -4,18 +4,23 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Copy,
   Download,
   FilePlus2,
   FileText,
   Filter,
   Home,
   Loader2,
+  Mic,
   Moon,
   Pause,
   Play,
+  Search,
   Settings,
   SkipBack,
   SkipForward,
+  Sparkles,
+  Square,
   Sun,
   Timer,
   Trash2,
@@ -28,14 +33,18 @@ import {
   FOOTNOTE_MODE_LABELS,
   HIGHLIGHT_HEX,
   HIGHLIGHT_LABELS,
+  SLEEP_TIMER_LABELS,
   type FootnoteMode,
   type HighlightColor,
+  type NoteExportFormat,
   type ReaderThemeMode,
   type ReaderViewMode,
   type SleepTimerMode,
 } from './types/document';
 import { PdfOriginalPane } from './components/PdfOriginalPane';
+import { RichHtmlOriginalPane } from './components/RichHtmlOriginalPane';
 import { SettingsModal } from './components/SettingsModal';
+import { OnboardingModal } from './components/OnboardingModal';
 
 const NEXT_THEME: Record<ReaderThemeMode, ReaderThemeMode> = {
   SEPIA: 'LIGHT',
@@ -55,6 +64,9 @@ export default function App() {
     activeDocId,
     segments,
     annotations,
+    readingPositions,
+    cropMargins,
+    isCropEditMode,
     currentIndex,
     isPlaying,
     isSynthesizing,
@@ -70,19 +82,26 @@ export default function App() {
     filterConfig,
     ttsSettings,
     sleepTimerMode,
+    sleepTimerRemainingSec,
+    isRecordingVoiceMemo,
+    playingVoiceMemoId,
     hydrateFromDb,
     loadFile,
     selectDocument,
     deleteDocument,
     addAnnotation,
+    addAnnotationForSegment,
     deleteAnnotation,
-    exportAnnotationsMarkdown,
+    exportAnnotations,
+    copyAnnotations,
     setViewMode,
     setThemeMode,
     setFontSizePx,
     setSidebarTab,
     setSidebarOpen,
     setSettingsOpen,
+    setCropEditMode,
+    saveCropMargins,
     setActiveFootnotePopup,
     playFootnoteOnce,
     togglePlay,
@@ -97,6 +116,8 @@ export default function App() {
     setSleepTimerMode,
     toggleFilterOption,
     updateTtsSettings,
+    toggleVoiceMemoRecording,
+    togglePlayVoiceMemo,
     clearError,
   } = useReaderStore();
 
@@ -105,6 +126,13 @@ export default function App() {
   const reflowScrollRef = useRef<HTMLElement | null>(null);
   const [isDragging, setIsDragging] = React.useState(false);
   const [noteInput, setNoteInput] = React.useState('');
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState('');
+  const [exportFormat, setExportFormat] = React.useState<NoteExportFormat>('MARKDOWN');
+  const [sleepMenuOpen, setSleepMenuOpen] = React.useState(false);
+  const [contextSegIdx, setContextSegIdx] = React.useState<number | null>(null);
+  const [contextColor, setContextColor] = React.useState<HighlightColor>('YELLOW');
+  const [contextNote, setContextNote] = React.useState('');
 
   const activeDoc = useMemo(
     () => documents.find((d) => d.id === activeDocId) ?? documents[0],
@@ -135,9 +163,20 @@ export default function App() {
     }
   }, [currentIndex]);
 
-  // Keyboard shortcuts: Space (play/pause), ArrowLeft/Right (sentence), ArrowUp/Down (paragraph)
+  // Keyboard shortcuts: Space (play/pause), ArrowLeft/Right (sentence), ArrowUp/Down (paragraph), Ctrl/Cmd+K (search)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setContextSegIdx(null);
+        setSleepMenuOpen(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
       if (e.code === 'Space') {
@@ -160,6 +199,36 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [togglePlay, nextSentence, prevSentence, nextParagraph, prevParagraph]);
+
+  const annotationColorBySeg = useMemo(() => {
+    const map = new Map<number, HighlightColor>();
+    for (const ann of annotations) {
+      map.set(ann.segmentIndex, ann.color);
+    }
+    return map;
+  }, [annotations]);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const out: { idx: number; seg: (typeof segments)[number] }[] = [];
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      if (!seg.isFootnote && seg.displayText.toLowerCase().includes(q)) {
+        out.push({ idx: i, seg });
+        if (out.length >= 30) break;
+      }
+    }
+    return out;
+  }, [searchQuery, segments]);
+
+  const contextSegment = contextSegIdx !== null ? segments[contextSegIdx] : null;
+
+  const openContextForSegment = (idx: number) => {
+    setContextSegIdx(idx);
+    setContextColor('YELLOW');
+    setContextNote('');
+  };
 
   const segmentsByParagraph = useMemo(() => {
     const map = new Map<number, { index: number; seg: (typeof segments)[number] }[]>();
@@ -317,6 +386,17 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => setSearchOpen((v) => !v)}
+            className="rounded-lg p-2 hover:opacity-75"
+            style={{ color: searchOpen ? 'var(--accent)' : 'var(--muted)' }}
+            title="본문 검색 (Ctrl+K)"
+            aria-label="본문 검색"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setThemeMode(NEXT_THEME[themeMode])}
             className="rounded-lg p-2 hover:opacity-75"
             style={{ color: 'var(--muted)' }}
@@ -406,6 +486,76 @@ export default function App() {
               : '성우 설정'}
         </button>
       </div>
+
+      {/* Search Bar */}
+      {searchOpen && (
+        <div
+          className="relative z-30 border-b px-4 py-2.5"
+          style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+        >
+          <div className="mx-auto flex max-w-2xl items-center gap-2">
+            <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--muted)' }} />
+            <input
+              type="text"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="문서 내 키워드 검색... (최대 30건)"
+              className="flex-1 bg-transparent text-xs outline-none"
+              style={{ color: 'var(--ink)' }}
+            />
+            {searchQuery && (
+              <span className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                {searchResults.length}건
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSearchOpen(false);
+              }}
+              className="rounded p-1 hover:opacity-75"
+              aria-label="검색 닫기"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {searchQuery.trim() && (
+            <div
+              className="geulsum-scroll mx-auto mt-2 max-h-56 max-w-2xl overflow-y-auto rounded-xl border"
+              style={{ borderColor: 'var(--border)', background: 'var(--bg)' }}
+            >
+              {searchResults.length === 0 ? (
+                <p className="p-3 text-center text-xs" style={{ color: 'var(--muted)' }}>
+                  일치하는 문장이 없습니다.
+                </p>
+              ) : (
+                <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                  {searchResults.map(({ idx, seg }) => (
+                    <li key={seg.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playAt(idx);
+                          setSearchOpen(false);
+                        }}
+                        className="w-full px-3 py-2 text-left text-xs transition hover:opacity-80"
+                        style={{ color: 'var(--ink)' }}
+                      >
+                        <span className="mr-1.5 font-bold" style={{ color: 'var(--accent)' }}>
+                          [문단 {seg.paragraphIndex + 1}]
+                        </span>
+                        <span className="line-clamp-2">{seg.displayText}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main workspace */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -509,6 +659,11 @@ export default function App() {
                 <ul className="space-y-2">
                   {documents.map((doc) => {
                     const active = doc.id === activeDoc.id;
+                    const posRec = readingPositions[doc.id];
+                    const pct =
+                      posRec && posRec.totalSegments > 0
+                        ? Math.min(100, Math.round(((posRec.segmentIndex + 1) / posRec.totalSegments) * 100))
+                        : 0;
                     return (
                       <li key={doc.id} className="group relative">
                         <button
@@ -520,11 +675,19 @@ export default function App() {
                             background: active ? 'var(--footnote-bg)' : 'var(--bg)',
                           }}
                         >
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: 'var(--accent)' }}>
-                            <BookOpen className="h-3.5 w-3.5" />
-                            <span>{doc.format}</span>
+                          <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold" style={{ color: 'var(--accent)' }}>
+                            <span className="flex items-center gap-1.5">
+                              <BookOpen className="h-3.5 w-3.5" />
+                              <span>{doc.format}</span>
+                            </span>
+                            {pct > 0 && <span className="tabular-nums opacity-80">{pct}%</span>}
                           </div>
                           <div className="mt-1 line-clamp-2 text-xs font-semibold">{doc.title}</div>
+                          {pct > 0 && (
+                            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
+                              <div className="h-full rounded-full" style={{ width: `${pct}%`, background: 'var(--accent)' }} />
+                            </div>
+                          )}
                         </button>
                         {doc.format !== 'SAMPLE' && (
                           <button
@@ -542,19 +705,50 @@ export default function App() {
                 </ul>
               ) : (
                 <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={exportAnnotationsMarkdown}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition hover:opacity-85"
-                    style={{ borderColor: 'var(--accent)', color: 'var(--accent)', background: 'var(--footnote-bg)' }}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Markdown(.md) 내보내기
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {(['MARKDOWN', 'TXT'] as NoteExportFormat[]).map((fmt) => {
+                      const active = exportFormat === fmt;
+                      return (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => setExportFormat(fmt)}
+                          className="flex-1 rounded-lg border py-1 text-[11px] font-bold transition"
+                          style={{
+                            borderColor: active ? 'var(--accent)' : 'var(--border)',
+                            background: active ? 'var(--accent)' : 'var(--surface-2)',
+                            color: active ? '#fff' : 'var(--ink)',
+                          }}
+                        >
+                          {fmt === 'MARKDOWN' ? 'MD (기본)' : 'TXT'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => exportAnnotations(exportFormat)}
+                      className="flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-bold transition hover:opacity-85"
+                      style={{ borderColor: 'var(--accent)', color: 'var(--accent)', background: 'var(--footnote-bg)' }}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      저장
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void copyAnnotations(exportFormat)}
+                      className="flex items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-bold transition hover:opacity-85"
+                      style={{ borderColor: 'var(--border)', color: 'var(--ink)', background: 'var(--surface-2)' }}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      복사
+                    </button>
+                  </div>
                   {annotations.length === 0 ? (
                     <p className="p-2 text-center text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
                       저장된 형광펜·메모가 없습니다.<br />
-                      본문 상단의 색상 버튼으로 현재 문장을 기록해 보세요.
+                      문장을 우클릭하거나 상단 색상·하단 마이크 버튼으로 기록해 보세요.
                     </p>
                   ) : (
                     <ul className="space-y-2">
@@ -593,6 +787,26 @@ export default function App() {
                             <p className="mt-1.5 rounded-lg px-2 py-1 text-[11px]" style={{ background: 'var(--surface)', color: 'var(--muted)' }}>
                               {ann.noteText}
                             </p>
+                          )}
+                          {ann.voiceMemoBlob && (
+                            <button
+                              type="button"
+                              onClick={() => togglePlayVoiceMemo(ann)}
+                              className="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition hover:opacity-85"
+                              style={{ background: 'var(--footnote-bg)', color: 'var(--accent)' }}
+                            >
+                              {playingVoiceMemoId === ann.id ? (
+                                <Pause className="h-3 w-3" />
+                              ) : (
+                                <Play className="h-3 w-3" />
+                              )}
+                              <Mic className="h-3 w-3" />
+                              <span>
+                                {playingVoiceMemoId === ann.id
+                                  ? '음성 메모 재생 중...'
+                                  : `음성 메모 듣기 (${((ann.voiceDurationMs ?? 0) / 1000).toFixed(1)}초)`}
+                              </span>
+                            </button>
                           )}
                         </li>
                       ))}
@@ -756,16 +970,28 @@ export default function App() {
                             );
                           }
 
+                          const annColor = annotationColorBySeg.get(index);
+                          const bgStyle = active
+                            ? 'var(--highlight-bg)'
+                            : annColor
+                              ? `${HIGHLIGHT_HEX[annColor]}66`
+                              : 'transparent';
+
                           return (
                             <React.Fragment key={seg.id}>
                               <span
                                 ref={active ? activeSegRef : null}
                                 onClick={() => playAt(index)}
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  openContextForSegment(index);
+                                }}
                                 className="cursor-pointer rounded-sm px-0.5 transition"
                                 style={{
-                                  background: active ? 'var(--highlight-bg)' : 'transparent',
+                                  background: bgStyle,
                                   boxShadow: active ? '0 0 0 2px var(--highlight-ring)' : 'none',
                                 }}
+                                title="클릭: 바로 듣기 · 우클릭: 형광펜/메모/AI 질문"
                               >
                                 {seg.displayText}
                               </span>{' '}
@@ -796,12 +1022,34 @@ export default function App() {
 
           {(viewMode === 'ORIGINAL' || viewMode === 'SPLIT') && (
             <section className={viewMode === 'SPLIT' ? 'w-1/2' : 'w-full'}>
-              <PdfOriginalPane
-                rawFileData={activeDoc.rawFileData}
-                activePageIndex={currentSegment?.pageIndex ?? 0}
-                highlightRects={currentSegment?.rects ?? []}
-                totalPages={activeDoc.pageCount}
-              />
+              {activeDoc.format === 'PDF' ? (
+                <PdfOriginalPane
+                  rawFileData={activeDoc.rawFileData}
+                  activePageIndex={currentSegment?.pageIndex ?? 0}
+                  highlightRects={currentSegment?.rects ?? []}
+                  totalPages={activeDoc.pageCount}
+                  segments={segments}
+                  paragraphs={activeDoc.paragraphs}
+                  annotations={annotations}
+                  cropMargins={cropMargins}
+                  isCropEditMode={isCropEditMode}
+                  onToggleCropEdit={() => setCropEditMode(!isCropEditMode)}
+                  onSaveCropMargins={saveCropMargins}
+                  onSelectSegment={(idx) => playAt(idx)}
+                  onContextSegment={(idx) => openContextForSegment(idx)}
+                />
+              ) : (
+                <RichHtmlOriginalPane
+                  document={activeDoc}
+                  segments={segments}
+                  currentIndex={currentIndex}
+                  annotations={annotations}
+                  fontSizePx={fontSizePx}
+                  onSelectSegment={(idx) => playAt(idx)}
+                  onContextSegment={(idx) => openContextForSegment(idx)}
+                  onFootnoteClick={(fnNum) => playFootnoteOnce(fnNum)}
+                />
+              )}
             </section>
           )}
         </main>
@@ -932,36 +1180,76 @@ export default function App() {
           </button>
         </div>
 
-        {/* Speed & Volume */}
-        <div className="flex flex-1 items-center justify-end gap-3">
+        {/* Voice Memo, Timer, Speed & Volume */}
+        <div className="flex flex-1 items-center justify-end gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => {
-              const order: SleepTimerMode[] = ['OFF', 'MIN_15', 'MIN_30', 'END_OF_PARAGRAPH', 'END_OF_CHAPTER'];
-              const next = order[(order.indexOf(sleepTimerMode) + 1) % order.length];
-              setSleepTimerMode(next);
-            }}
-            className="hidden items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition hover:opacity-85 md:inline-flex"
+            onClick={() => void toggleVoiceMemoRecording()}
+            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition hover:opacity-85"
             style={{
-              borderColor: sleepTimerMode !== 'OFF' ? 'var(--accent)' : 'var(--border)',
-              background: sleepTimerMode !== 'OFF' ? 'var(--footnote-bg)' : 'var(--surface-2)',
-              color: sleepTimerMode !== 'OFF' ? 'var(--accent)' : 'var(--muted)',
+              borderColor: isRecordingVoiceMemo ? '#dc2626' : 'var(--border)',
+              background: isRecordingVoiceMemo ? '#dc2626' : 'var(--surface-2)',
+              color: isRecordingVoiceMemo ? '#fff' : 'var(--ink)',
             }}
-            title="수면 타이머 전환"
+            title={isRecordingVoiceMemo ? '음성 메모 녹음 중지 및 저장' : '현재 문장에 원터치 음성 메모 녹음'}
           >
-            <Timer className="h-3.5 w-3.5" />
-            <span>
-              {sleepTimerMode === 'OFF'
-                ? '타이머'
-                : sleepTimerMode === 'MIN_15'
-                  ? '15분'
-                  : sleepTimerMode === 'MIN_30'
-                    ? '30분'
+            {isRecordingVoiceMemo ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />}
+            <span className="hidden lg:inline">{isRecordingVoiceMemo ? '녹음 중지' : '음성 메모'}</span>
+          </button>
+
+          <div className="relative hidden md:block">
+            <button
+              type="button"
+              onClick={() => setSleepMenuOpen((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition hover:opacity-85"
+              style={{
+                borderColor: sleepTimerMode !== 'OFF' ? 'var(--accent)' : 'var(--border)',
+                background: sleepTimerMode !== 'OFF' ? 'var(--footnote-bg)' : 'var(--surface-2)',
+                color: sleepTimerMode !== 'OFF' ? 'var(--accent)' : 'var(--muted)',
+              }}
+              title="수면 타이머 설정"
+            >
+              <Timer className="h-3.5 w-3.5" />
+              <span className="tabular-nums">
+                {sleepTimerRemainingSec !== null
+                  ? `${Math.floor(sleepTimerRemainingSec / 60)}:${String(sleepTimerRemainingSec % 60).padStart(2, '0')}`
+                  : sleepTimerMode === 'OFF'
+                    ? '타이머'
                     : sleepTimerMode === 'END_OF_PARAGRAPH'
                       ? '문단 끝'
                       : '챕터 끝'}
-            </span>
-          </button>
+              </span>
+            </button>
+            {sleepMenuOpen && (
+              <div
+                className="absolute bottom-10 right-0 z-50 w-44 rounded-xl border p-1.5 shadow-xl"
+                style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
+              >
+                {(
+                  ['OFF', 'MIN_15', 'MIN_30', 'MIN_45', 'MIN_60', 'END_OF_PARAGRAPH', 'END_OF_CHAPTER'] as SleepTimerMode[]
+                ).map((mode) => {
+                  const active = sleepTimerMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setSleepTimerMode(mode);
+                        setSleepMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition hover:opacity-85"
+                      style={{
+                        background: active ? 'var(--footnote-bg)' : 'transparent',
+                        color: active ? 'var(--accent)' : 'var(--ink)',
+                      }}
+                    >
+                      <span>{SLEEP_TIMER_LABELS[mode]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -991,7 +1279,109 @@ export default function App() {
         </div>
       </footer>
 
+      {/* Context Menu Modal for Segment (Highlight / Note / Copy / Ask AI) */}
+      {contextSegment && contextSegIdx !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          onClick={() => setContextSegIdx(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border p-5 shadow-2xl"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-sm font-extrabold">하이라이트 · 메모 · AI 질문</h3>
+              <button type="button" onClick={() => setContextSegIdx(null)} className="rounded p-1 hover:opacity-75">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mb-3 line-clamp-3 rounded-xl border p-2.5 text-xs leading-relaxed" style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--muted)' }}>
+              {contextSegment.displayText}
+            </p>
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(contextSegment.displayText);
+                  setContextSegIdx(null);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold hover:opacity-85"
+                style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                문장 복사
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const prompt = `다음 학술 문장의 핵심 의미와 전문 용어를 이해하기 쉽게 설명해 주세요:\n\n"${contextSegment.displayText}"`;
+                  void navigator.clipboard.writeText(prompt);
+                  window.open(`https://chatgpt.com/?q=${encodeURIComponent(prompt)}`, '_blank', 'noopener,noreferrer');
+                  setContextSegIdx(null);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold text-white hover:opacity-90"
+                style={{ background: 'var(--accent)' }}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                AI에 질문
+              </button>
+            </div>
+            <div className="mb-2.5 flex items-center gap-2">
+              {(['YELLOW', 'GREEN', 'BLUE', 'PINK'] as HighlightColor[]).map((c) => {
+                const active = contextColor === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setContextColor(c)}
+                    className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold transition"
+                    style={{
+                      borderColor: active ? 'var(--accent)' : 'var(--border)',
+                      background: active ? 'var(--footnote-bg)' : 'var(--bg)',
+                    }}
+                  >
+                    <span className="h-3 w-3 rounded-full" style={{ background: HIGHLIGHT_HEX[c] }} />
+                    {HIGHLIGHT_LABELS[c]}
+                  </button>
+                );
+              })}
+            </div>
+            <textarea
+              rows={3}
+              value={contextNote}
+              onChange={(e) => setContextNote(e.target.value)}
+              placeholder="메모 입력 (선택)"
+              className="mb-3 w-full rounded-xl border p-2.5 text-xs outline-none"
+              style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--ink)' }}
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setContextSegIdx(null)}
+                className="rounded-xl border px-3.5 py-2 text-xs font-bold"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  addAnnotationForSegment(contextSegIdx, contextColor, contextNote);
+                  setContextSegIdx(null);
+                }}
+                className="rounded-xl px-4 py-2 text-xs font-bold text-white"
+                style={{ background: 'var(--accent)' }}
+              >
+                저장
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <SettingsModal />
+      <OnboardingModal />
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import type {
   AnnotationItem,
+  CropMargins,
   FootnoteMode,
   HighlightColor,
+  NoteExportFormat,
   ParsedDocument,
   ReaderThemeMode,
   ReaderViewMode,
@@ -12,7 +14,7 @@ import type {
   TableMathMode,
   TtsSettings,
 } from '../types/document';
-import { DEFAULT_SMART_FILTER, DEFAULT_TTS_SETTINGS } from '../types/document';
+import { DEFAULT_CROP_MARGINS, DEFAULT_SMART_FILTER, DEFAULT_TTS_SETTINGS } from '../types/document';
 import { createSamplePaper } from '../core/samplePaper';
 import { buildSpeechQueue } from '../core/speechQueue';
 import { parseDocumentFile } from '../parsers';
@@ -20,20 +22,34 @@ import { webSpeechClient } from '../tts/webSpeechClient';
 import { supertonicClient, supertonic2Client } from '../tts/supertonicClient';
 import { cloudByokClient } from '../tts/cloudByokClient';
 import { supertonicModelStore, supertonic2ModelStore, type SupertonicModelStatus } from '../tts/supertonicModelStore';
+import { exportDocumentAudio } from '../tts/audioExporter';
+import { voiceMemoRecorder } from '../audio/voiceMemoRecorder';
 import { detectLanguage, processForSpeech } from '../core/smartFilter';
-import { buildAnnotationsMarkdown, downloadMarkdownFile } from '../core/markdownExport';
+import { buildAnnotationsExport, downloadAnnotationsFile } from '../core/markdownExport';
 import {
   deleteAnnotationFromDb,
   deleteDocumentFromDb,
   loadAllDocumentsFromDb,
+  loadAllReadingPositions,
   loadAnnotationsForDoc,
+  loadCropMargins,
   loadReadingPosition,
   saveAnnotationToDb,
+  saveCropMargins as saveCropMarginsToDb,
   saveDocumentToDb,
   saveReadingPosition,
+  type ReadingPositionRecord,
 } from '../storage/libraryDb';
 
 const SETTINGS_STORAGE_KEY = 'geulsum_web_tts_settings_v1';
+const FILTER_STORAGE_KEY = 'geulsum_web_filter_config_v1';
+const UI_PREFS_STORAGE_KEY = 'geulsum_web_ui_prefs_v1';
+
+interface UiPrefs {
+  themeMode: ReaderThemeMode;
+  fontSizePx: number;
+  hasSeenOnboarding: boolean;
+}
 
 function loadSavedSettings(): TtsSettings {
   try {
@@ -53,11 +69,50 @@ function saveSettings(settings: TtsSettings): void {
   }
 }
 
+function loadSavedFilter(): SmartFilterConfig {
+  try {
+    const raw = localStorage.getItem(FILTER_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SMART_FILTER };
+    return { ...DEFAULT_SMART_FILTER, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_SMART_FILTER };
+  }
+}
+
+function saveFilter(filter: SmartFilterConfig): void {
+  try {
+    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(filter));
+  } catch {
+    // ignore
+  }
+}
+
+function loadUiPrefs(): UiPrefs {
+  try {
+    const raw = localStorage.getItem(UI_PREFS_STORAGE_KEY);
+    if (!raw) return { themeMode: 'SEPIA', fontSizePx: 16, hasSeenOnboarding: false };
+    return { themeMode: 'SEPIA', fontSizePx: 16, hasSeenOnboarding: false, ...JSON.parse(raw) };
+  } catch {
+    return { themeMode: 'SEPIA', fontSizePx: 16, hasSeenOnboarding: false };
+  }
+}
+
+function saveUiPrefs(prefs: UiPrefs): void {
+  try {
+    localStorage.setItem(UI_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore
+  }
+}
+
 interface ReaderState {
   documents: ParsedDocument[];
   activeDocId: string;
   segments: SpeechSegment[];
   annotations: AnnotationItem[];
+  readingPositions: Record<string, ReadingPositionRecord>;
+  cropMargins: CropMargins;
+  isCropEditMode: boolean;
   currentIndex: number;
   isPlaying: boolean;
   isSynthesizing: boolean;
@@ -71,12 +126,20 @@ interface ReaderState {
   sidebarTab: 'LIBRARY' | 'TOC' | 'NOTES';
   sidebarOpen: boolean;
   settingsOpen: boolean;
+  onboardingOpen: boolean;
   activeFootnotePopup: { number: string; text: string } | null;
 
   filterConfig: SmartFilterConfig;
   ttsSettings: TtsSettings;
   sleepTimerMode: SleepTimerMode;
+  sleepTimerRemainingSec: number | null;
   supertonicStatus: SupertonicModelStatus;
+  supertonic2Status: SupertonicModelStatus;
+
+  isRecordingVoiceMemo: boolean;
+  playingVoiceMemoId: string | null;
+  isExportingAudio: boolean;
+  audioExportStatus: string | null;
 
   // Actions
   hydrateFromDb: () => Promise<void>;
@@ -84,14 +147,21 @@ interface ReaderState {
   selectDocument: (docId: string) => void;
   deleteDocument: (docId: string) => void;
   addAnnotation: (color: HighlightColor, noteText?: string) => void;
+  addAnnotationForSegment: (segmentIndex: number, color: HighlightColor, noteText?: string) => void;
   deleteAnnotation: (id: string) => void;
   exportAnnotationsMarkdown: () => void;
+  exportAnnotations: (format: NoteExportFormat) => void;
+  copyAnnotations: (format: NoteExportFormat) => Promise<void>;
   setViewMode: (mode: ReaderViewMode) => void;
   setThemeMode: (mode: ReaderThemeMode) => void;
   setFontSizePx: (size: number) => void;
   setSidebarTab: (tab: 'LIBRARY' | 'TOC' | 'NOTES') => void;
   setSidebarOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
+  setOnboardingOpen: (open: boolean) => void;
+  completeOnboarding: () => void;
+  setCropEditMode: (enabled: boolean) => void;
+  saveCropMargins: (margins: CropMargins) => void;
   setActiveFootnotePopup: (popup: { number: string; text: string } | null) => void;
   playFootnoteOnce: (fnNum: string) => void;
 
@@ -119,23 +189,34 @@ interface ReaderState {
   downloadSupertonicModel: () => Promise<void>;
   importSupertonicFiles: (files: FileList) => Promise<void>;
   cancelSupertonicDownload: () => void;
-  deleteSupertonicModel: () => Promise<void>;
+  deleteSupertonicModel: (targetEngine?: 'supertonic' | 'supertonic-2') => Promise<void>;
+  toggleVoiceMemoRecording: () => Promise<void>;
+  togglePlayVoiceMemo: (item: AnnotationItem) => void;
+  exportCurrentDocumentAudio: () => Promise<void>;
+  cancelAudioExport: () => void;
   clearError: () => void;
 }
 
 const initialSample = createSamplePaper();
 const initialSettings = loadSavedSettings();
+const initialFilter = loadSavedFilter();
+const initialUiPrefs = loadUiPrefs();
 const initialQueue = buildSpeechQueue(
   initialSample,
   initialSettings.footnoteMode,
-  DEFAULT_SMART_FILTER,
+  initialFilter,
   initialSettings.announceFootnoteCue,
 );
 
 let activeAudioEl: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
+let voiceMemoAudioEl: HTMLAudioElement | null = null;
+let voiceMemoAudioUrl: string | null = null;
+let voiceMemoAnchorIndex: number | null = null;
+let resumeTtsAfterVoiceMemo = false;
+let audioExportAbort: AbortController | null = null;
 let playbackToken = 0;
-let sleepTimerHandle: ReturnType<typeof setTimeout> | null = null;
+let sleepTimerHandle: ReturnType<typeof setInterval> | null = null;
 
 function stopAllAudio() {
   playbackToken++;
@@ -321,6 +402,9 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     activeDocId: initialSample.id,
     segments: initialQueue,
     annotations: [],
+    readingPositions: {},
+    cropMargins: { ...DEFAULT_CROP_MARGINS },
+    isCropEditMode: false,
     currentIndex: 0,
     isPlaying: false,
     isSynthesizing: false,
@@ -329,16 +413,18 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     statusMessage: null,
 
     viewMode: 'REFLOW',
-    themeMode: 'SEPIA',
-    fontSizePx: 16,
+    themeMode: initialUiPrefs.themeMode,
+    fontSizePx: initialUiPrefs.fontSizePx,
     sidebarTab: 'TOC',
     sidebarOpen: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
     settingsOpen: false,
+    onboardingOpen: !initialUiPrefs.hasSeenOnboarding,
     activeFootnotePopup: null,
 
-    filterConfig: { ...DEFAULT_SMART_FILTER },
+    filterConfig: initialFilter,
     ttsSettings: initialSettings,
     sleepTimerMode: 'OFF',
+    sleepTimerRemainingSec: null,
     supertonicStatus: {
       isInstalled: false,
       isDownloading: false,
@@ -347,14 +433,30 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       installedSizeMb: 0,
       errorMessage: null,
     },
+    supertonic2Status: {
+      isInstalled: false,
+      isDownloading: false,
+      progress: 0,
+      statusText: '상태 확인 중...',
+      installedSizeMb: 0,
+      errorMessage: null,
+    },
+    isRecordingVoiceMemo: false,
+    playingVoiceMemoId: null,
+    isExportingAudio: false,
+    audioExportStatus: null,
 
     hydrateFromDb: async () => {
-      const savedDocs = await loadAllDocumentsFromDb();
+      const [savedDocs, allPositions] = await Promise.all([
+        loadAllDocumentsFromDb(),
+        loadAllReadingPositions(),
+      ]);
       const allDocs = savedDocs.length > 0 ? [...savedDocs, initialSample] : [initialSample];
       const activeId = allDocs[0].id;
-      const [pos, annots] = await Promise.all([
+      const [pos, annots, crop] = await Promise.all([
         loadReadingPosition(activeId),
         loadAnnotationsForDoc(activeId),
+        loadCropMargins(activeId),
       ]);
       const state = get();
       const { nextQueue } = rebuildQueue(
@@ -368,6 +470,8 @@ export const useReaderStore = create<ReaderState>((set, get) => {
         activeDocId: activeId,
         segments: nextQueue,
         annotations: annots,
+        readingPositions: allPositions,
+        cropMargins: crop,
         currentIndex: Math.min(pos, Math.max(0, nextQueue.length - 1)),
       });
     },
@@ -390,11 +494,14 @@ export const useReaderStore = create<ReaderState>((set, get) => {
           activeDocId: doc.id,
           segments: nextQueue,
           annotations: [],
+          cropMargins: { ...DEFAULT_CROP_MARGINS },
+          isCropEditMode: false,
           currentIndex: 0,
           isLoadingFile: false,
           viewMode: doc.format === 'PDF' ? 'SPLIT' : 'REFLOW',
           statusMessage: `${doc.title} (${doc.paragraphs.length}개 문단, 각주 ${Object.keys(doc.footnotes).length}개)`,
         });
+        void saveReadingPosition(doc.id, 0, nextQueue.length);
       } catch (e) {
         set({
           isLoadingFile: false,
@@ -418,17 +525,24 @@ export const useReaderStore = create<ReaderState>((set, get) => {
         activeDocId: doc.id,
         segments: nextQueue,
         annotations: [],
+        cropMargins: { ...DEFAULT_CROP_MARGINS },
+        isCropEditMode: false,
         currentIndex: 0,
         isPlaying: false,
         isSynthesizing: false,
-        viewMode: doc.format === 'PDF' ? state.viewMode : 'REFLOW',
+        viewMode: doc.format === 'PDF' ? state.viewMode : state.viewMode === 'ORIGINAL' ? 'ORIGINAL' : 'REFLOW',
         statusMessage: null,
       });
-      void Promise.all([loadReadingPosition(doc.id), loadAnnotationsForDoc(doc.id)]).then(([pos, annots]) => {
+      void Promise.all([
+        loadReadingPosition(doc.id),
+        loadAnnotationsForDoc(doc.id),
+        loadCropMargins(doc.id),
+      ]).then(([pos, annots, crop]) => {
         if (get().activeDocId !== doc.id) return;
         set({
           currentIndex: Math.min(pos, Math.max(0, nextQueue.length - 1)),
           annotations: annots,
+          cropMargins: crop,
         });
       });
     },
@@ -446,14 +560,18 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     },
 
     addAnnotation: (color, noteText) => {
+      get().addAnnotationForSegment(get().currentIndex, color, noteText);
+    },
+
+    addAnnotationForSegment: (segmentIndex, color, noteText) => {
       const state = get();
-      const seg = state.segments[state.currentIndex];
+      const seg = state.segments[segmentIndex];
       if (!seg) return;
       const item: AnnotationItem = {
         id: `ann_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         documentId: state.activeDocId,
         paragraphIndex: seg.paragraphIndex,
-        segmentIndex: state.currentIndex,
+        segmentIndex,
         quoteText: seg.displayText,
         color,
         noteText: noteText?.trim() || undefined,
@@ -467,28 +585,91 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     },
 
     deleteAnnotation: (id) => {
+      if (get().playingVoiceMemoId === id && voiceMemoAudioEl) {
+        voiceMemoAudioEl.pause();
+        voiceMemoAudioEl = null;
+        if (voiceMemoAudioUrl) {
+          URL.revokeObjectURL(voiceMemoAudioUrl);
+          voiceMemoAudioUrl = null;
+        }
+        set({ playingVoiceMemoId: null });
+      }
       void deleteAnnotationFromDb(id);
       set({ annotations: get().annotations.filter((a) => a.id !== id) });
     },
 
     exportAnnotationsMarkdown: () => {
+      get().exportAnnotations('MARKDOWN');
+    },
+
+    exportAnnotations: (format) => {
       const state = get();
       const doc = getActiveDoc(state.documents, state.activeDocId);
       if (state.annotations.length === 0) {
         set({ statusMessage: '내보낼 형광펜·메모가 없습니다.' });
         return;
       }
-      const md = buildAnnotationsMarkdown(doc, state.annotations);
-      downloadMarkdownFile(`${doc.title}_notes.md`, md);
-      set({ statusMessage: 'Markdown 노트를 다운로드했습니다.' });
+      const content = buildAnnotationsExport(doc, state.annotations, format);
+      const ext = format === 'TXT' ? 'txt' : 'md';
+      downloadAnnotationsFile(`${doc.title}_글숨노트.${ext}`, content, format);
+      set({ statusMessage: `${format === 'TXT' ? 'TXT' : 'Markdown(.md)'} 노트를 다운로드했습니다.` });
     },
 
-    setViewMode: (viewMode) => set({ viewMode }),
-    setThemeMode: (themeMode) => set({ themeMode }),
-    setFontSizePx: (size) => set({ fontSizePx: Math.max(13, Math.min(24, size)) }),
+    copyAnnotations: async (format) => {
+      const state = get();
+      const doc = getActiveDoc(state.documents, state.activeDocId);
+      if (state.annotations.length === 0) {
+        set({ statusMessage: '복사할 형광펜·메모가 없습니다.' });
+        return;
+      }
+      const content = buildAnnotationsExport(doc, state.annotations, format);
+      try {
+        await navigator.clipboard.writeText(content);
+        set({ statusMessage: '노트 내용을 클립보드에 복사했습니다.' });
+      } catch {
+        set({ errorMessage: '클립보드 복사에 실패했습니다. 파일 다운로드 버튼을 이용해 주세요.' });
+      }
+    },
+
+    setViewMode: (viewMode) => set({ viewMode, isCropEditMode: false }),
+    setThemeMode: (themeMode) => {
+      const state = get();
+      saveUiPrefs({
+        themeMode,
+        fontSizePx: state.fontSizePx,
+        hasSeenOnboarding: !state.onboardingOpen,
+      });
+      set({ themeMode });
+    },
+    setFontSizePx: (size) => {
+      const clamped = Math.max(13, Math.min(26, size));
+      const state = get();
+      saveUiPrefs({
+        themeMode: state.themeMode,
+        fontSizePx: clamped,
+        hasSeenOnboarding: !state.onboardingOpen,
+      });
+      set({ fontSizePx: clamped });
+    },
     setSidebarTab: (sidebarTab) => set({ sidebarTab }),
     setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+    setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
+    completeOnboarding: () => {
+      const state = get();
+      saveUiPrefs({
+        themeMode: state.themeMode,
+        fontSizePx: state.fontSizePx,
+        hasSeenOnboarding: true,
+      });
+      set({ onboardingOpen: false });
+    },
+    setCropEditMode: (isCropEditMode) => set({ isCropEditMode }),
+    saveCropMargins: (cropMargins) => {
+      const docId = get().activeDocId;
+      void saveCropMarginsToDb(docId, cropMargins);
+      set({ cropMargins, isCropEditMode: false, statusMessage: 'PDF 여백 설정이 저장되었습니다.' });
+    },
     setActiveFootnotePopup: (activeFootnotePopup) => set({ activeFootnotePopup }),
 
     playFootnoteOnce: (fnNum) => {
@@ -530,8 +711,22 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     playAt: (index) => {
       const state = get();
       if (index < 0 || index >= state.segments.length) return;
-      void saveReadingPosition(state.activeDocId, index);
-      set({ currentIndex: index, isPlaying: true, errorMessage: null, statusMessage: null });
+      void saveReadingPosition(state.activeDocId, index, state.segments.length);
+      set({
+        currentIndex: index,
+        isPlaying: true,
+        errorMessage: null,
+        statusMessage: null,
+        readingPositions: {
+          ...state.readingPositions,
+          [state.activeDocId]: {
+            docId: state.activeDocId,
+            segmentIndex: index,
+            totalSegments: state.segments.length,
+            updatedAt: Date.now(),
+          },
+        },
+      });
       void speakCurrent();
     },
 
@@ -584,12 +779,12 @@ export const useReaderStore = create<ReaderState>((set, get) => {
 
     setSpeechRate: (rate) => {
       const state = get();
-      const clamped = Math.max(0.6, Math.min(2.2, Math.round(rate * 10) / 10));
+      const clamped = Math.max(0.5, Math.min(3.0, Math.round(rate * 20) / 20));
       const nextSettings = { ...state.ttsSettings, speechRate: clamped };
       saveSettings(nextSettings);
       set({ ttsSettings: nextSettings });
       if (activeAudioEl) {
-        activeAudioEl.playbackRate = clamped;
+        activeAudioEl.playbackRate = Math.max(0.5, Math.min(2.5, clamped));
       } else if (state.isPlaying && nextSettings.engineId === 'web-speech') {
         void speakCurrent();
       }
@@ -614,7 +809,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
 
     setSleepTimerMode: (mode) => {
       if (sleepTimerHandle) {
-        clearTimeout(sleepTimerHandle);
+        clearInterval(sleepTimerHandle);
         sleepTimerHandle = null;
       }
       const minutesMap: Partial<Record<SleepTimerMode, number>> = {
@@ -625,17 +820,35 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       };
       const mins = minutesMap[mode];
       if (mins) {
-        sleepTimerHandle = setTimeout(() => {
-          stopAllAudio();
-          set({ isPlaying: false, sleepTimerMode: 'OFF', statusMessage: `수면 타이머(${mins}분)가 종료되어 재생을 멈췄습니다.` });
-        }, mins * 60 * 1000);
+        const endAt = Date.now() + mins * 60 * 1000;
+        set({ sleepTimerMode: mode, sleepTimerRemainingSec: mins * 60 });
+        sleepTimerHandle = setInterval(() => {
+          const rem = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+          if (rem <= 0) {
+            if (sleepTimerHandle) {
+              clearInterval(sleepTimerHandle);
+              sleepTimerHandle = null;
+            }
+            stopAllAudio();
+            set({
+              isPlaying: false,
+              sleepTimerMode: 'OFF',
+              sleepTimerRemainingSec: null,
+              statusMessage: `수면 타이머(${mins}분)가 종료되어 재생을 멈췄습니다.`,
+            });
+          } else {
+            set({ sleepTimerRemainingSec: rem });
+          }
+        }, 1000);
+      } else {
+        set({ sleepTimerMode: mode, sleepTimerRemainingSec: null });
       }
-      set({ sleepTimerMode: mode });
     },
 
     toggleFilterOption: (key) => {
       const state = get();
       const nextFilter = { ...state.filterConfig, [key]: !state.filterConfig[key] };
+      saveFilter(nextFilter);
       const doc = getActiveDoc(state.documents, state.activeDocId);
       const curPara = state.segments[state.currentIndex]?.paragraphIndex ?? 0;
       const { nextQueue, nextIdx } = rebuildQueue(
@@ -651,6 +864,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     setTableMathMode: (tableMathMode) => {
       const state = get();
       const nextFilter = { ...state.filterConfig, tableMathMode };
+      saveFilter(nextFilter);
       const doc = getActiveDoc(state.documents, state.activeDocId);
       const curPara = state.segments[state.currentIndex]?.paragraphIndex ?? 0;
       const { nextQueue, nextIdx } = rebuildQueue(
@@ -669,6 +883,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       const state = get();
       const nextRule = { id: Date.now(), pattern: p, replacement, isRegex, enabled: true };
       const nextFilter = { ...state.filterConfig, pronunciationRules: [...state.filterConfig.pronunciationRules, nextRule] };
+      saveFilter(nextFilter);
       const doc = getActiveDoc(state.documents, state.activeDocId);
       const curPara = state.segments[state.currentIndex]?.paragraphIndex ?? 0;
       const { nextQueue, nextIdx } = rebuildQueue(doc, state.ttsSettings.footnoteMode, nextFilter, state.ttsSettings.announceFootnoteCue, curPara);
@@ -678,6 +893,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     deletePronunciationRule: (id) => {
       const state = get();
       const nextFilter = { ...state.filterConfig, pronunciationRules: state.filterConfig.pronunciationRules.filter((r) => r.id !== id) };
+      saveFilter(nextFilter);
       const doc = getActiveDoc(state.documents, state.activeDocId);
       const curPara = state.segments[state.currentIndex]?.paragraphIndex ?? 0;
       const { nextQueue, nextIdx } = rebuildQueue(doc, state.ttsSettings.footnoteMode, nextFilter, state.ttsSettings.announceFootnoteCue, curPara);
@@ -727,14 +943,28 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       if (activeAudioEl && patch.volume !== undefined) {
         activeAudioEl.volume = Math.max(0, Math.min(1, patch.volume));
       }
+      if (patch.announceFootnoteCue !== undefined && patch.announceFootnoteCue !== state.ttsSettings.announceFootnoteCue) {
+        const doc = getActiveDoc(state.documents, state.activeDocId);
+        const curPara = state.segments[state.currentIndex]?.paragraphIndex ?? 0;
+        const { nextQueue, nextIdx } = rebuildQueue(
+          doc,
+          nextSettings.footnoteMode,
+          state.filterConfig,
+          nextSettings.announceFootnoteCue,
+          curPara,
+        );
+        set({ ttsSettings: nextSettings, segments: nextQueue, currentIndex: nextIdx });
+        return;
+      }
       set({ ttsSettings: nextSettings });
     },
 
     refreshSupertonicStatus: async () => {
-      const isV2 = get().ttsSettings.engineId === 'supertonic-2';
-      const store = isV2 ? supertonic2ModelStore : supertonicModelStore;
-      const status = await store.checkStatus();
-      set({ supertonicStatus: status });
+      const [s3, s2] = await Promise.all([
+        supertonicModelStore.checkStatus(),
+        supertonic2ModelStore.checkStatus(),
+      ]);
+      set({ supertonicStatus: s3, supertonic2Status: s2 });
     },
 
     downloadSupertonicModel: async () => {
@@ -742,16 +972,15 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       const store = isV2 ? supertonic2ModelStore : supertonicModelStore;
       try {
         await store.downloadAll((status) => {
-          set({ supertonicStatus: status });
+          set(isV2 ? { supertonic2Status: status } : { supertonicStatus: status });
         });
       } catch (e) {
         const cur = await store.checkStatus();
-        set({
-          supertonicStatus: {
-            ...cur,
-            errorMessage: e instanceof Error ? e.message : '다운로드 중 오류가 발생했습니다.',
-          },
-        });
+        const errStatus = {
+          ...cur,
+          errorMessage: e instanceof Error ? e.message : '다운로드 중 오류가 발생했습니다.',
+        };
+        set(isV2 ? { supertonic2Status: errStatus } : { supertonicStatus: errStatus });
       }
     },
 
@@ -760,16 +989,15 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       const store = isV2 ? supertonic2ModelStore : supertonicModelStore;
       try {
         await store.importFromFiles(files, (status) => {
-          set({ supertonicStatus: status });
+          set(isV2 ? { supertonic2Status: status } : { supertonicStatus: status });
         });
       } catch (e) {
         const cur = await store.checkStatus();
-        set({
-          supertonicStatus: {
-            ...cur,
-            errorMessage: e instanceof Error ? e.message : '파일 가져오기 중 오류가 발생했습니다.',
-          },
-        });
+        const errStatus = {
+          ...cur,
+          errorMessage: e instanceof Error ? e.message : '파일 가져오기 중 오류가 발생했습니다.',
+        };
+        set(isV2 ? { supertonic2Status: errStatus } : { supertonicStatus: errStatus });
       }
     },
 
@@ -778,13 +1006,168 @@ export const useReaderStore = create<ReaderState>((set, get) => {
       supertonic2ModelStore.cancelDownload();
     },
 
-    deleteSupertonicModel: async () => {
-      const isV2 = get().ttsSettings.engineId === 'supertonic-2';
+    deleteSupertonicModel: async (targetEngine) => {
+      const target = targetEngine ?? (get().ttsSettings.engineId === 'supertonic-2' ? 'supertonic-2' : 'supertonic');
+      const isV2 = target === 'supertonic-2';
       const store = isV2 ? supertonic2ModelStore : supertonicModelStore;
       const client = isV2 ? supertonic2Client : supertonicClient;
       client.release();
       const status = await store.deleteAll();
-      set({ supertonicStatus: status });
+      const state = get();
+      const patch: Partial<ReaderState> = isV2 ? { supertonic2Status: status } : { supertonicStatus: status };
+      if (state.ttsSettings.engineId === target) {
+        const fallback = isV2
+          ? state.supertonicStatus.isInstalled ? 'supertonic' : 'web-speech'
+          : state.supertonic2Status.isInstalled ? 'supertonic-2' : 'web-speech';
+        const nextSettings = { ...state.ttsSettings, engineId: fallback as TtsSettings['engineId'] };
+        saveSettings(nextSettings);
+        patch.ttsSettings = nextSettings;
+      }
+      set(patch);
+    },
+
+    toggleVoiceMemoRecording: async () => {
+      const state = get();
+      if (state.isRecordingVoiceMemo) {
+        const recorded = await voiceMemoRecorder.stop();
+        const anchorIdx = voiceMemoAnchorIndex ?? state.currentIndex;
+        const anchorSeg = state.segments[anchorIdx];
+        if (recorded && anchorSeg) {
+          const item: AnnotationItem = {
+            id: `vm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            documentId: state.activeDocId,
+            paragraphIndex: anchorSeg.paragraphIndex,
+            segmentIndex: anchorIdx,
+            quoteText: anchorSeg.displayText,
+            color: 'BLUE',
+            voiceMemoBlob: recorded.blob,
+            voiceMemoMimeType: recorded.mimeType,
+            voiceDurationMs: recorded.durationMs,
+            createdAtEpochMs: Date.now(),
+          };
+          void saveAnnotationToDb(item);
+          set({
+            isRecordingVoiceMemo: false,
+            annotations: [...get().annotations, item],
+            statusMessage: `음성 메모가 저장되었습니다. (${(recorded.durationMs / 1000).toFixed(1)}초)`,
+          });
+        } else {
+          set({ isRecordingVoiceMemo: false });
+        }
+        const shouldResume = resumeTtsAfterVoiceMemo;
+        voiceMemoAnchorIndex = null;
+        resumeTtsAfterVoiceMemo = false;
+        if (shouldResume) {
+          get().togglePlay();
+        }
+        return;
+      }
+
+      try {
+        resumeTtsAfterVoiceMemo = state.isPlaying;
+        if (resumeTtsAfterVoiceMemo) {
+          get().pause();
+        }
+        voiceMemoAnchorIndex = state.currentIndex;
+        await voiceMemoRecorder.start();
+        set({ isRecordingVoiceMemo: true, errorMessage: null, statusMessage: '음성 메모 녹음 중... 다시 누르면 저장됩니다.' });
+      } catch (e) {
+        resumeTtsAfterVoiceMemo = false;
+        voiceMemoAnchorIndex = null;
+        set({
+          isRecordingVoiceMemo: false,
+          errorMessage: e instanceof Error ? e.message : '마이크 권한을 허용해 주세요.',
+        });
+      }
+    },
+
+    togglePlayVoiceMemo: (item) => {
+      if (!item.voiceMemoBlob) return;
+      const state = get();
+      if (state.playingVoiceMemoId === item.id) {
+        if (voiceMemoAudioEl) {
+          voiceMemoAudioEl.pause();
+          voiceMemoAudioEl = null;
+        }
+        if (voiceMemoAudioUrl) {
+          URL.revokeObjectURL(voiceMemoAudioUrl);
+          voiceMemoAudioUrl = null;
+        }
+        set({ playingVoiceMemoId: null });
+        return;
+      }
+
+      if (state.isPlaying) get().pause();
+      if (voiceMemoAudioEl) {
+        voiceMemoAudioEl.pause();
+        voiceMemoAudioEl = null;
+      }
+      if (voiceMemoAudioUrl) {
+        URL.revokeObjectURL(voiceMemoAudioUrl);
+        voiceMemoAudioUrl = null;
+      }
+
+      const url = URL.createObjectURL(item.voiceMemoBlob);
+      voiceMemoAudioUrl = url;
+      const audio = new Audio(url);
+      voiceMemoAudioEl = audio;
+      audio.onended = () => {
+        if (voiceMemoAudioUrl === url) {
+          URL.revokeObjectURL(url);
+          voiceMemoAudioUrl = null;
+        }
+        voiceMemoAudioEl = null;
+        set({ playingVoiceMemoId: null });
+      };
+      audio.onerror = () => {
+        set({ playingVoiceMemoId: null, errorMessage: '음성 메모를 재생할 수 없습니다.' });
+      };
+      set({ playingVoiceMemoId: item.id });
+      void audio.play();
+    },
+
+    exportCurrentDocumentAudio: async () => {
+      const state = get();
+      if (state.isExportingAudio) return;
+      const doc = getActiveDoc(state.documents, state.activeDocId);
+      if (state.segments.length === 0) return;
+
+      audioExportAbort = new AbortController();
+      set({
+        isExportingAudio: true,
+        errorMessage: null,
+        audioExportStatus: `오디오 파일 생성 중... (0/${state.segments.length})`,
+      });
+
+      try {
+        const res = await exportDocumentAudio(
+          doc.title,
+          state.segments,
+          state.ttsSettings.engineId,
+          (seg) => synthesizeBlobForSegment(seg, get().ttsSettings),
+          (done, total) => {
+            set({ audioExportStatus: `오디오 파일 생성 중... (${done}/${total} 문장)` });
+          },
+          audioExportAbort.signal,
+        );
+        set({
+          isExportingAudio: false,
+          audioExportStatus: null,
+          statusMessage: `오디오 내보내기 완료: ${res.filename} (${res.count}문장)`,
+        });
+      } catch (e) {
+        set({
+          isExportingAudio: false,
+          audioExportStatus: null,
+          errorMessage: e instanceof Error ? e.message : '오디오 내보내기 중 오류가 발생했습니다.',
+        });
+      } finally {
+        audioExportAbort = null;
+      }
+    },
+
+    cancelAudioExport: () => {
+      audioExportAbort?.abort();
     },
 
     clearError: () => set({ errorMessage: null }),

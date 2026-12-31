@@ -35,6 +35,77 @@ export type SleepTimerMode =
   | 'END_OF_PARAGRAPH'
   | 'END_OF_CHAPTER';
 
+export const SLEEP_TIMER_LABELS: Record<SleepTimerMode, string> = {
+  OFF: '꺼짐',
+  MIN_15: '15분 후 정지',
+  MIN_30: '30분 후 정지',
+  MIN_45: '45분 후 정지',
+  MIN_60: '60분 후 정지',
+  END_OF_PARAGRAPH: '현재 문단 끝 정지',
+  END_OF_CHAPTER: '현재 챕터 끝 정지',
+};
+
+export type NoteExportFormat = 'MARKDOWN' | 'TXT';
+
+export interface CropMargins {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export const DEFAULT_CROP_MARGINS: CropMargins = {
+  left: 0,
+  top: 0,
+  right: 1,
+  bottom: 1,
+};
+
+export function isDefaultCropMargins(m: CropMargins): boolean {
+  return m.left <= 0.005 && m.top <= 0.005 && m.right >= 0.995 && m.bottom >= 0.995;
+}
+
+export interface CloudVoiceOption {
+  id: string;
+  label: string;
+}
+
+export const GOOGLE_KOREAN_VOICES: CloudVoiceOption[] = [
+  { id: 'ko-KR-Neural2-A', label: 'Google Neural2 A (여성 · 차분)' },
+  { id: 'ko-KR-Neural2-B', label: 'Google Neural2 B (여성 · 밝음)' },
+  { id: 'ko-KR-Neural2-C', label: 'Google Neural2 C (남성 · 아나운서)' },
+  { id: 'ko-KR-Wavenet-A', label: 'Google WaveNet A (여성 · 월400만자)' },
+  { id: 'ko-KR-Wavenet-B', label: 'Google WaveNet B (여성 · 월400만자)' },
+  { id: 'ko-KR-Wavenet-C', label: 'Google WaveNet C (남성 · 월400만자)' },
+  { id: 'ko-KR-Wavenet-D', label: 'Google WaveNet D (남성 · 월400만자)' },
+];
+
+export const GOOGLE_ENGLISH_VOICES: CloudVoiceOption[] = [
+  { id: 'en-US-Neural2-F', label: 'Google Neural2 F (Female · US)' },
+  { id: 'en-US-Neural2-D', label: 'Google Neural2 D (Male · US)' },
+  { id: 'en-US-Wavenet-F', label: 'Google WaveNet F (Female · US)' },
+  { id: 'en-US-Wavenet-D', label: 'Google WaveNet D (Male · US)' },
+];
+
+export const AZURE_KOREAN_VOICES: CloudVoiceOption[] = [
+  { id: 'ko-KR-SunHiNeural', label: '선희 SunHi (여성 · 차분/낭독)' },
+  { id: 'ko-KR-InJoonNeural', label: '인준 InJoon (남성 · 뉴스/논문)' },
+  { id: 'ko-KR-HyunsuMultilingualNeural', label: '현수 Hyunsu (남성 · 다국어)' },
+  { id: 'ko-KR-JiMinNeural', label: '지민 JiMin (여성 · 부드러움)' },
+  { id: 'ko-KR-BongJinNeural', label: '봉진 BongJin (남성 · 중저음)' },
+  { id: 'ko-KR-GookMinNeural', label: '국민 GookMin (남성 · 또렷함)' },
+  { id: 'ko-KR-SeoHyeonNeural', label: '서현 SeoHyeon (여성 · 맑음)' },
+  { id: 'ko-KR-SoonBokNeural', label: '순복 SoonBok (여성 · 따뜻한 톤)' },
+  { id: 'ko-KR-YuJinNeural', label: '유진 YuJin (여성 · 자연스러움)' },
+];
+
+export const AZURE_ENGLISH_VOICES: CloudVoiceOption[] = [
+  { id: 'en-US-AriaNeural', label: 'Aria (Female · Natural)' },
+  { id: 'en-US-AndrewMultilingualNeural', label: 'Andrew (Male · Multilingual)' },
+  { id: 'en-US-JennyNeural', label: 'Jenny (Female · Clear)' },
+  { id: 'en-US-GuyNeural', label: 'Guy (Male · Broadcast)' },
+];
+
 export type SpeechLanguage = 'ko-KR' | 'en-US';
 
 export type TtsEngineId =
@@ -97,6 +168,9 @@ export interface AnnotationItem {
   quoteText: string;
   color: HighlightColor;
   noteText?: string;
+  voiceMemoBlob?: Blob;
+  voiceMemoMimeType?: string;
+  voiceDurationMs?: number;
   createdAtEpochMs: number;
 }
 
@@ -150,6 +224,8 @@ export interface ParsedDocument {
   pageCount: number;
   /** Optional raw file blob URL or Uint8Array for original PDF canvas rendering */
   rawFileData?: Uint8Array;
+  /** Optional rich HTML for DOCX/HWPX/EPUB/MD/TXT original view */
+  richHtml?: string;
 }
 
 export interface PronunciationRule {
@@ -183,8 +259,12 @@ export interface TtsSettings {
   announceFootnoteCue: boolean;
   distinctFootnoteTone: boolean;
   googleCloudApiKey: string;
+  googleCloudKoVoice: string;
+  googleCloudEnVoice: string;
   azureSpeechKey: string;
   azureSpeechRegion: string;
+  azureKoVoice: string;
+  azureEnVoice: string;
   customTtsBaseUrl: string;
   customTtsApiKey: string;
   customTtsModel: string;
@@ -233,8 +313,12 @@ export const DEFAULT_TTS_SETTINGS: TtsSettings = {
   announceFootnoteCue: true,
   distinctFootnoteTone: true,
   googleCloudApiKey: '',
+  googleCloudKoVoice: 'ko-KR-Neural2-A',
+  googleCloudEnVoice: 'en-US-Neural2-F',
   azureSpeechKey: '',
   azureSpeechRegion: 'koreacentral',
+  azureKoVoice: 'ko-KR-SunHiNeural',
+  azureEnVoice: 'en-US-AriaNeural',
   customTtsBaseUrl: '',
   customTtsApiKey: '',
   customTtsModel: 'tts-1',

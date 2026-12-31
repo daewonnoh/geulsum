@@ -1,10 +1,19 @@
-import type { AnnotationItem, ParsedDocument } from '../types/document';
+import type { AnnotationItem, CropMargins, ParsedDocument } from '../types/document';
+import { DEFAULT_CROP_MARGINS } from '../types/document';
 
 const DB_NAME = 'geulsum_web_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_DOCS = 'documents';
 const STORE_POS = 'positions';
 const STORE_ANNOTS = 'annotations';
+const STORE_CROPS = 'crops';
+
+export interface ReadingPositionRecord {
+  docId: string;
+  segmentIndex: number;
+  totalSegments: number;
+  updatedAt: number;
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -24,6 +33,9 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_ANNOTS)) {
         const s = db.createObjectStore(STORE_ANNOTS, { keyPath: 'id' });
         s.createIndex('by_doc', 'documentId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_CROPS)) {
+        db.createObjectStore(STORE_CROPS, { keyPath: 'docId' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -74,12 +86,16 @@ export async function deleteDocumentFromDb(docId: string): Promise<void> {
   }
 }
 
-export async function saveReadingPosition(docId: string, segmentIndex: number): Promise<void> {
+export async function saveReadingPosition(
+  docId: string,
+  segmentIndex: number,
+  totalSegments = 0,
+): Promise<void> {
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_POS, 'readwrite');
-      tx.objectStore(STORE_POS).put({ docId, segmentIndex, updatedAt: Date.now() });
+      tx.objectStore(STORE_POS).put({ docId, segmentIndex, totalSegments, updatedAt: Date.now() });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -99,6 +115,60 @@ export async function loadReadingPosition(docId: string): Promise<number> {
     });
   } catch {
     return 0;
+  }
+}
+
+export async function loadAllReadingPositions(): Promise<Record<string, ReadingPositionRecord>> {
+  try {
+    const db = await openDb();
+    const list = await new Promise<ReadingPositionRecord[]>((resolve) => {
+      const tx = db.transaction(STORE_POS, 'readonly');
+      const req = tx.objectStore(STORE_POS).getAll();
+      req.onsuccess = () => resolve((req.result as ReadingPositionRecord[]) ?? []);
+      req.onerror = () => resolve([]);
+    });
+    const map: Record<string, ReadingPositionRecord> = {};
+    for (const rec of list) {
+      if (rec?.docId) map[rec.docId] = rec;
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+export async function saveCropMargins(docId: string, margins: CropMargins): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_CROPS, 'readwrite');
+      tx.objectStore(STORE_CROPS).put({ docId, ...margins });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadCropMargins(docId: string): Promise<CropMargins> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE_CROPS, 'readonly');
+      const req = tx.objectStore(STORE_CROPS).get(docId);
+      req.onsuccess = () => {
+        const r = req.result;
+        if (r && typeof r.left === 'number') {
+          resolve({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+        } else {
+          resolve({ ...DEFAULT_CROP_MARGINS });
+        }
+      };
+      req.onerror = () => resolve({ ...DEFAULT_CROP_MARGINS });
+    });
+  } catch {
+    return { ...DEFAULT_CROP_MARGINS };
   }
 }
 

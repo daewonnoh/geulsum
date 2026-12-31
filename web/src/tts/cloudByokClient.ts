@@ -31,17 +31,31 @@ class CloudByokTtsClient {
       ? Math.max(0.6, Math.min(1.5, settings.pitch * 0.92))
       : Math.max(0.6, Math.min(1.5, settings.pitch));
 
-    const cacheKey = `${settings.engineId}|${language}|${rate.toFixed(2)}|${pitch.toFixed(2)}|${cleanText}`;
+    const voiceName =
+      settings.engineId === 'google-cloud'
+        ? (language === 'en-US' ? settings.googleCloudEnVoice : settings.googleCloudKoVoice)
+        : settings.engineId === 'azure-speech'
+          ? (language === 'en-US' ? settings.azureEnVoice : settings.azureKoVoice)
+          : settings.customTtsVoice;
+    const cacheKey = `${settings.engineId}|${voiceName}|${language}|${rate.toFixed(2)}|${pitch.toFixed(2)}|${cleanText}`;
     const cached = this.cache.get(cacheKey);
     if (cached) return cached;
 
     let blob: Blob;
     if (settings.engineId === 'google-cloud') {
-      blob = await this.synthesizeGoogleCloud(cleanText, language, rate, pitch, settings.googleCloudApiKey.trim());
+      blob = await this.synthesizeGoogleCloud(
+        cleanText,
+        language,
+        voiceName || (language === 'en-US' ? 'en-US-Neural2-F' : 'ko-KR-Neural2-A'),
+        rate,
+        pitch,
+        settings.googleCloudApiKey.trim(),
+      );
     } else if (settings.engineId === 'azure-speech') {
       blob = await this.synthesizeAzureSpeech(
         cleanText,
         language,
+        voiceName || (language === 'en-US' ? 'en-US-AriaNeural' : 'ko-KR-SunHiNeural'),
         rate,
         pitch,
         settings.azureSpeechKey.trim(),
@@ -64,12 +78,12 @@ class CloudByokTtsClient {
   private async synthesizeGoogleCloud(
     text: string,
     language: SpeechLanguage,
+    voiceName: string,
     rate: number,
     pitch: number,
     apiKey: string,
   ): Promise<Blob> {
     if (!apiKey) throw new Error('설정에서 Google Cloud TTS API 키를 입력해 주세요.');
-    const voiceName = language === 'en-US' ? 'en-US-Neural2-F' : 'ko-KR-Neural2-A';
     const semitones = (pitch - 1.0) * 12;
     const resp = await fetch(
       `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}`,
@@ -92,13 +106,13 @@ class CloudByokTtsClient {
   private async synthesizeAzureSpeech(
     text: string,
     language: SpeechLanguage,
+    voiceName: string,
     rate: number,
     pitch: number,
     apiKey: string,
     region: string,
   ): Promise<Blob> {
     if (!apiKey) throw new Error('설정에서 Azure AI Speech 키를 입력해 주세요.');
-    const voiceName = language === 'en-US' ? 'en-US-AvaMultilingualNeural' : 'ko-KR-SunHiNeural';
     const ratePct = `${rate >= 1 ? '+' : ''}${Math.round((rate - 1) * 100)}%`;
     const pitchPct = `${pitch >= 1 ? '+' : ''}${Math.round((pitch - 1) * 50)}%`;
     const ssml = `<speak version="1.0" xml:lang="${language}"><voice name="${voiceName}"><prosody rate="${ratePct}" pitch="${pitchPct}">${escapeXml(text)}</prosody></voice></speak>`;
