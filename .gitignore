@@ -20,6 +20,7 @@ dist/
 # Local private wiki & research notes (공개 Git에 커밋하지 마세요)
 wiki/
 paper/
+docs/research/
 
 # IDE & OS
 .idea/
