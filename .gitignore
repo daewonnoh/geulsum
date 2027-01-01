@@ -17,6 +17,10 @@ signing/
 # Release output folder
 dist/
 
+# Local private wiki & research notes (공개 Git에 커밋하지 마세요)
+wiki/
+paper/
+
 # IDE & OS
 .idea/
 *.iml
