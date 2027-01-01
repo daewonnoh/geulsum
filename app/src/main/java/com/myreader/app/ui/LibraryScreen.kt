@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -38,6 +40,9 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,9 +54,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +79,12 @@ import com.myreader.app.ui.theme.LocalReaderPalette
 import com.myreader.app.ui.theme.PrismGradientColors
 import com.myreader.app.update.UpdateUiState
 
+private enum class LibrarySortMode(val labelKo: String) {
+    RECENT("최근 순"),
+    TITLE("제목순"),
+    IN_PROGRESS("읽는 중")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
@@ -82,17 +96,34 @@ fun LibraryScreen(
     currentVersionName: String,
     updateState: UpdateUiState,
     readingStats: ReadingStatsSummary,
+    dismissedReadingTip: Boolean,
+    dismissedFormatTip: Boolean,
     onImportUri: (android.net.Uri) -> Unit,
     onOpenDocument: (DocumentEntity) -> Unit,
     onDeleteDocument: (DocumentEntity) -> Unit,
     onCycleTheme: () -> Unit,
     onDismissError: () -> Unit,
+    onDismissReadingTip: () -> Unit,
+    onDismissFormatTip: () -> Unit,
+    onRestoreTips: () -> Unit,
     onCheckUpdate: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
     onOpenReadingStats: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val palette = LocalReaderPalette.current
+    var sortMode by remember { mutableStateOf(LibrarySortMode.RECENT) }
+    var pendingDeleteDoc by remember { mutableStateOf<DocumentEntity?>(null) }
+
+    val displayedDocuments = remember(documents, sortMode) {
+        when (sortMode) {
+            LibrarySortMode.RECENT -> documents
+            LibrarySortMode.TITLE -> documents.sortedBy { it.title.lowercase() }
+            LibrarySortMode.IN_PROGRESS -> documents.filter { doc ->
+                doc.totalSegments <= 0 || (doc.lastSegmentIndex + 1) < doc.totalSegments
+            }
+        }
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -105,90 +136,108 @@ fun LibraryScreen(
     Scaffold(
         containerColor = palette.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = palette.background,
-                    titleContentColor = palette.ink
-                ),
-                title = {
-                    Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.background)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Text(
                             text = "글숨",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 21.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 23.sp,
                             color = palette.ink
                         )
-                        Text(
-                            text = "논문과 책을 소리 내어 읽습니다.",
-                            fontSize = 12.sp,
-                            color = palette.mutedInk
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(22.dp)
+                                .height(3.5.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Brush.horizontalGradient(PrismGradientColors))
                         )
                     }
-                },
-                actions = {
-                    Surface(
-                        onClick = onCycleTheme,
-                        shape = RoundedCornerShape(16.dp),
-                        color = palette.surface,
-                        modifier = Modifier.padding(end = 6.dp)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            onClick = onCycleTheme,
+                            shape = RoundedCornerShape(18.dp),
+                            color = palette.surface,
+                            modifier = Modifier.height(36.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Contrast,
-                                contentDescription = "테마 변경",
-                                tint = palette.accent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = themeMode.labelKo,
-                                fontSize = 12.sp,
-                                color = palette.ink,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Contrast,
+                                    contentDescription = "테마 변경",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = themeMode.labelKo,
+                                    fontSize = 12.sp,
+                                    color = palette.ink,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
                         }
-                    }
-                    Surface(
-                        onClick = onOpenReadingStats,
-                        shape = RoundedCornerShape(16.dp),
-                        color = palette.surface,
-                        modifier = Modifier.padding(end = 6.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(8.dp)
+                        Surface(
+                            onClick = onOpenReadingStats,
+                            shape = RoundedCornerShape(18.dp),
+                            color = palette.surface,
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.BarChart,
-                                contentDescription = "독서 기록",
-                                tint = palette.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.BarChart,
+                                    contentDescription = "독서 기록",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
-                    }
-                    Surface(
-                        onClick = onOpenSettings,
-                        shape = RoundedCornerShape(16.dp),
-                        color = palette.surface,
-                        modifier = Modifier.padding(end = 12.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(8.dp)
+                        Surface(
+                            onClick = onOpenSettings,
+                            shape = RoundedCornerShape(18.dp),
+                            color = palette.surface,
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "설정",
-                                tint = palette.accent,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "설정",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
-            )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "논문과 책을 소리 내어 읽습니다.",
+                    fontSize = 12.sp,
+                    color = palette.mutedInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         bottomBar = {
             FileUploadBottomBar(
@@ -223,14 +272,39 @@ fun LibraryScreen(
                 }
 
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item(key = "reading_stats_strip") {
-                        ReadingStatsSummaryStrip(
-                            summary = readingStats,
-                            onClick = onOpenReadingStats
-                        )
+                    if (!dismissedReadingTip) {
+                        item(key = "reading_stats_tip") {
+                            val hasToday = readingStats.todayDurationSeconds > 0L || readingStats.todaySentenceCount > 0
+                            val tipBody = when {
+                                hasToday && readingStats.currentStreakDays > 0 ->
+                                    "🔥 ${readingStats.currentStreakDays}일 연속 · 오늘 ${ReadingStatsCalculator.formatDurationKo(readingStats.todayDurationSeconds)} (${readingStats.todaySentenceCount}문장)"
+                                hasToday ->
+                                    "오늘 ${ReadingStatsCalculator.formatDurationKo(readingStats.todayDurationSeconds)} (${readingStats.todaySentenceCount}문장) 읽었습니다."
+                                readingStats.currentStreakDays > 0 ->
+                                    "🔥 ${readingStats.currentStreakDays}일 연속 독서 중 · 오늘도 이어서 들어 보세요."
+                                else ->
+                                    "오늘의 독서를 시작해 보세요. 낭독 시간과 문장 수가 자동 기록됩니다."
+                            }
+                            LibraryTipCard(
+                                text = tipBody,
+                                actionLabel = "기록 보기",
+                                onClick = onOpenReadingStats,
+                                onDismiss = onDismissReadingTip
+                            )
+                        }
+                    }
+                    if (!dismissedFormatTip) {
+                        item(key = "format_tip") {
+                            LibraryTipCard(
+                                text = "DOCX, HWPX, EPUB 전자책 파일을 올리면 PDF보다 원문과 각주가 더욱 정확하게 인식됩니다.",
+                                actionLabel = null,
+                                onClick = null,
+                                onDismiss = onDismissFormatTip
+                            )
+                        }
                     }
                     if (updateState is UpdateUiState.Available) {
                         item(key = "update_banner") {
@@ -249,35 +323,57 @@ fun LibraryScreen(
                             )
                         }
                     }
-                    item(key = "format_tip") {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = palette.footnoteSurface,
-                            border = BorderStroke(1.dp, palette.footnoteBorder),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "팁 · DOCX · HWPX · EPUB 전자책 파일을 올리면 PDF보다 원문·각주가 더욱 정확하게 인식됩니다.",
-                                fontSize = 12.sp,
-                                color = palette.ink,
-                                lineHeight = 17.sp,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                            )
+                    if (documents.size >= 4) {
+                        item(key = "library_sort_row") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LibrarySortMode.entries.forEach { mode ->
+                                        val selected = sortMode == mode
+                                        Surface(
+                                            onClick = { sortMode = mode },
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) palette.accent else palette.surface
+                                        ) {
+                                            Text(
+                                                text = mode.labelKo,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (selected) palette.onAccent else palette.mutedInk,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "총 ${displayedDocuments.size}권",
+                                    fontSize = 11.sp,
+                                    color = palette.mutedInk
+                                )
+                            }
                         }
                     }
-                    items(documents, key = { it.id }) { doc ->
+                    items(displayedDocuments, key = { it.id }) { doc ->
                         DocumentCard(
                             doc = doc,
+                            isLightTheme = themeMode != ReaderThemeMode.DARK,
                             onClick = { onOpenDocument(doc) },
-                            onDelete = { onDeleteDocument(doc) }
+                            onDelete = { pendingDeleteDoc = doc }
                         )
                     }
                     item(key = "creator_credit") {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         CreatorCreditCard(
                             currentVersionName = currentVersionName,
                             updateState = updateState,
-                            onCheckUpdate = onCheckUpdate
+                            onCheckUpdate = onCheckUpdate,
+                            hasDismissedTips = dismissedReadingTip || dismissedFormatTip,
+                            onRestoreTips = onRestoreTips
                         )
                     }
                 }
@@ -303,68 +399,121 @@ fun LibraryScreen(
             }
         }
     }
+
+    val targetDelete = pendingDeleteDoc
+    if (targetDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteDoc = null },
+            containerColor = palette.surfaceElevated,
+            title = {
+                Text(
+                    text = "문서를 삭제할까요?",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.ink
+                )
+            },
+            text = {
+                Text(
+                    text = "\"${targetDelete.title}\" 문서와 읽기 진행 기록이 서재에서 삭제됩니다.",
+                    fontSize = 13.sp,
+                    color = palette.mutedInk
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteDocument(targetDelete)
+                        pendingDeleteDoc = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("삭제")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteDoc = null }) {
+                    Text("취소")
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun ReadingStatsSummaryStrip(
-    summary: ReadingStatsSummary,
-    onClick: () -> Unit
+private fun LibraryTipCard(
+    text: String,
+    actionLabel: String?,
+    onClick: (() -> Unit)?,
+    onDismiss: () -> Unit
 ) {
     val palette = LocalReaderPalette.current
-    val hasToday = summary.todayDurationSeconds > 0L || summary.todaySentenceCount > 0
-    val summaryText = when {
-        hasToday && summary.currentStreakDays > 0 ->
-            "🔥 ${summary.currentStreakDays}일 연속 · 오늘 ${ReadingStatsCalculator.formatDurationKo(summary.todayDurationSeconds)} (${summary.todaySentenceCount}문장)"
-        hasToday ->
-            "오늘 ${ReadingStatsCalculator.formatDurationKo(summary.todayDurationSeconds)} (${summary.todaySentenceCount}문장)"
-        summary.currentStreakDays > 0 ->
-            "🔥 ${summary.currentStreakDays}일 연속 독서 중 · 오늘도 이어가기"
-        else ->
-            "오늘의 독서를 시작해 보세요"
-    }
-
     Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = palette.surfaceElevated,
-        border = BorderStroke(1.dp, palette.divider),
-        modifier = Modifier.fillMaxWidth()
+        color = palette.footnoteSurface,
+        border = BorderStroke(1.dp, palette.footnoteBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            Icon(
-                imageVector = Icons.Default.BarChart,
-                contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = summaryText,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "기록",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+            Surface(
+                shape = RoundedCornerShape(6.dp),
                 color = palette.accent
-            )
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(16.dp)
-            )
+            ) {
+                Text(
+                    text = "팁",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.onAccent,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = text,
+                    fontSize = 12.sp,
+                    color = palette.ink,
+                    lineHeight = 17.sp
+                )
+                if (actionLabel != null && onClick != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = actionLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "팁 닫기",
+                    tint = palette.mutedInk,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -381,13 +530,14 @@ private fun FileUploadBottomBar(
                 Brush.verticalGradient(
                     listOf(
                         palette.background.copy(alpha = 0f),
-                        palette.background.copy(alpha = 0.92f),
+                        palette.background.copy(alpha = 0.88f),
+                        palette.background,
                         palette.background
                     )
                 )
             )
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)
     ) {
         Surface(
             onClick = onClick,
@@ -436,7 +586,7 @@ private fun FileUploadBottomBar(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "PDF, DOCX, HWPX, EPUB, MD, 텍스트 파일 가능",
+                            text = "PDF, DOCX, HWPX, EPUB, MD, TXT 파일 가능",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = palette.onAccent.copy(alpha = 0.84f),
@@ -471,6 +621,7 @@ private fun FileUploadBottomBar(
 @Composable
 private fun DocumentCard(
     doc: DocumentEntity,
+    isLightTheme: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -481,16 +632,17 @@ private fun DocumentCard(
     } else {
         0f
     }
+    val isCompleted = doc.totalSegments > 0 && progress >= 0.995f
 
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = palette.surfaceElevated),
         border = BorderStroke(1.dp, palette.divider),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isLightTheme) 1.5.dp else 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -535,7 +687,21 @@ private fun DocumentCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
-                        if (doc.totalSegments > 0) {
+                        if (isCompleted) {
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                color = Color(0xFF10B981).copy(alpha = 0.15f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "완독 ✓",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF059669),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else if (doc.totalSegments > 0) {
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "${(progress * 100).toInt()}% 읽음",
@@ -663,6 +829,8 @@ fun CreatorCreditCard(
     currentVersionName: String,
     updateState: UpdateUiState = UpdateUiState.Idle,
     onCheckUpdate: (() -> Unit)? = null,
+    hasDismissedTips: Boolean = false,
+    onRestoreTips: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalReaderPalette.current
@@ -851,6 +1019,21 @@ fun CreatorCreditCard(
                             )
                         }
                     }
+                }
+            }
+
+            if (hasDismissedTips && onRestoreTips != null) {
+                Spacer(Modifier.height(8.dp))
+                TextButton(
+                    onClick = onRestoreTips,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        text = "닫은 서재 팁 다시 보기",
+                        fontSize = 12.sp,
+                        color = palette.mutedInk
+                    )
                 }
             }
         }

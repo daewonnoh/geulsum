@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
             val supertonic2ModelState by vm.supertonic2ModelState.collectAsState()
             val hasSeenOnboarding by vm.hasSeenOnboarding.collectAsState()
             val readingStats by vm.readingStats.collectAsState()
+            val dismissedReadingTip by vm.dismissedReadingTip.collectAsState()
+            val dismissedFormatTip by vm.dismissedFormatTip.collectAsState()
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
@@ -98,11 +100,16 @@ class MainActivity : ComponentActivity() {
                         currentVersionName = vm.currentVersionName,
                         updateState = updateState,
                         readingStats = readingStats,
+                        dismissedReadingTip = dismissedReadingTip,
+                        dismissedFormatTip = dismissedFormatTip,
                         onImportUri = vm::importDocument,
                         onOpenDocument = vm::openDocument,
                         onDeleteDocument = vm::deleteDocument,
                         onCycleTheme = vm::cycleThemeMode,
                         onDismissError = vm::clearMessages,
+                        onDismissReadingTip = vm::dismissReadingTip,
+                        onDismissFormatTip = vm::dismissFormatTip,
+                        onRestoreTips = vm::restoreAllLibraryTips,
                         onCheckUpdate = { vm.checkForUpdates(manual = true) },
                         onOpenUpdateDialog = vm::openUpdateDialog,
                         onOpenReadingStats = vm::openReadingStats,

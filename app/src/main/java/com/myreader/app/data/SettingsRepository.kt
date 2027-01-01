@@ -34,9 +34,34 @@ class SettingsRepository(context: Context) {
     private val _hasSeenOnboarding = MutableStateFlow(prefs.getBoolean(KEY_HAS_SEEN_ONBOARDING, false))
     val hasSeenOnboarding: StateFlow<Boolean> = _hasSeenOnboarding.asStateFlow()
 
+    private val _dismissedReadingTip = MutableStateFlow(prefs.getBoolean(KEY_DISMISSED_READING_TIP, false))
+    val dismissedReadingTip: StateFlow<Boolean> = _dismissedReadingTip.asStateFlow()
+
+    private val _dismissedFormatTip = MutableStateFlow(prefs.getBoolean(KEY_DISMISSED_FORMAT_TIP, false))
+    val dismissedFormatTip: StateFlow<Boolean> = _dismissedFormatTip.asStateFlow()
+
     fun setHasSeenOnboarding(seen: Boolean) {
         _hasSeenOnboarding.value = seen
         prefs.edit().putBoolean(KEY_HAS_SEEN_ONBOARDING, seen).apply()
+    }
+
+    fun dismissReadingTip() {
+        _dismissedReadingTip.value = true
+        prefs.edit().putBoolean(KEY_DISMISSED_READING_TIP, true).apply()
+    }
+
+    fun dismissFormatTip() {
+        _dismissedFormatTip.value = true
+        prefs.edit().putBoolean(KEY_DISMISSED_FORMAT_TIP, true).apply()
+    }
+
+    fun restoreAllLibraryTips() {
+        _dismissedReadingTip.value = false
+        _dismissedFormatTip.value = false
+        prefs.edit()
+            .putBoolean(KEY_DISMISSED_READING_TIP, false)
+            .putBoolean(KEY_DISMISSED_FORMAT_TIP, false)
+            .apply()
     }
 
     fun updateTtsSettings(transform: (TtsSettings) -> TtsSettings) {
@@ -147,5 +172,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_SNOOZED_UPDATE_TAG = "snoozed_update_tag"
         private const val KEY_SNOOZED_UNTIL_MS = "snoozed_update_until_epoch_ms"
         private const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
+        private const val KEY_DISMISSED_READING_TIP = "dismissed_reading_tip"
+        private const val KEY_DISMISSED_FORMAT_TIP = "dismissed_format_tip"
     }
 }

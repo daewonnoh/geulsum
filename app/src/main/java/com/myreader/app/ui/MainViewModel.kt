@@ -116,6 +116,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val ttsSettings: StateFlow<TtsSettings> = settingsRepository.ttsSettings
     val themeMode: StateFlow<ReaderThemeMode> = settingsRepository.themeMode
     val fontSizeSp: StateFlow<Float> = settingsRepository.fontSizeSp
+    val dismissedReadingTip: StateFlow<Boolean> = settingsRepository.dismissedReadingTip
+    val dismissedFormatTip: StateFlow<Boolean> = settingsRepository.dismissedFormatTip
+
+    fun dismissReadingTip() = settingsRepository.dismissReadingTip()
+    fun dismissFormatTip() = settingsRepository.dismissFormatTip()
+    fun restoreAllLibraryTips() = settingsRepository.restoreAllLibraryTips()
 
     val pronunciationRules: StateFlow<List<PronunciationRule>> = pronunciationDao.observeAll()
         .combine(MutableStateFlow(Unit)) { entities, _ ->
