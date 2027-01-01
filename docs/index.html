@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>글숨 (Geulsum) · 논문과 책을 소리 내어 읽습니다.</title>
-  <meta name="description" content="학술 논문 특화 안드로이드 무료 음성 리더 글숨. 각주 3모드, 한·영 자동 성우 전환, 한자 병기·내주 인용 스마트 필터, PDF·DOCX·HWPX·EPUB 원본 뷰와 형광펜·음성 메모를 지원합니다." />
+  <meta name="description" content="학술 논문과 전자책에 특화된 무료 음성 리더 글숨(Android · Web). PDF·DOCX·HWPX·EPUB·MD·TXT 6대 포맷, 독서 기록과 12주 잔디, 각주 3모드, 한·영 자동 성우 전환, 형광펜·음성 메모를 지원합니다." />
   <link rel="icon" type="image/png" href="assets/icon.png" />
   <link rel="apple-touch-icon" href="assets/icon.png" />
   <script defer src="https://cloud.umami.is/script.js" data-website-id="f691455b-047b-48a1-94dd-9602e68ff299"></script>
@@ -854,8 +854,8 @@
     /* 스크린샷 미리보기 갤러리 */
     .shots-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
     }
     .shot-card {
       background: var(--surface);
@@ -1047,8 +1047,8 @@
       <h1>글숨</h1>
       <div class="slogan">논문과 책을 소리 내어 읽습니다.</div>
       <p>
-        PDF·DOCX·HWPX 학술 논문을 PC 브라우저와 모바일에서 귀로 듣고 눈으로 따라갈 수 있도록 설계된 무료 리더입니다. (직접 작성한 원고는 DOCX·HWPX로 올리시면 각주·표·서식이 100% 오차 없이 인식됩니다.)
-        각주 낭독, 한자·영어 병기 생략, 내주 인용 필터, 한·영 자동 성우 전환을 기본 제공합니다.
+        PDF·DOCX·HWPX·EPUB·MD·TXT 논문과 전자책을 PC 브라우저와 모바일에서 귀로 듣고 눈으로 따라갈 수 있도록 설계된 무료 리더입니다. (직접 작성한 원고는 DOCX·HWPX로 올리시면 각주·표·서식이 100% 오차 없이 인식됩니다.)
+        독서 기록 대시보드, 각주 3모드, 한자·영어 병기 생략, 내주 인용 필터, 한·영 자동 성우 전환을 기본 제공합니다.
       </p>
       <div class="cta-group">
         <div class="cta-item">
@@ -1098,7 +1098,7 @@
                 </p>
               </div>
               <div class="mock-player">
-                <span>Web Speech TTS · 1.0x</span>
+                <span>Supertonic 3 · 1.0x</span>
                 <span class="mock-play-btn">▶</span>
                 <span>12 / 24 문장</span>
               </div>
@@ -1118,29 +1118,51 @@
       <p class="swipe-hint">← 좌우로 밀어서 다른 화면을 확인하세요 →</p>
       <div class="shots-grid">
         <article class="shot-card">
-          <div class="shot-frame" data-shot="0" role="button" tabindex="0" aria-label="리플로우 뷰 스크린샷 확대">
+          <div class="shot-frame" data-shot="0" role="button" tabindex="0" aria-label="서재 홈 스크린샷 확대">
+            <img src="assets/screenshot-library.jpg" alt="글숨 서재 홈, 6대 문서 포맷 파일 올리기 및 정렬 화면" loading="lazy" />
+            <span class="shot-zoom-hint">확대</span>
+          </div>
+          <div class="shot-caption">
+            <span class="card-tag">서재 · 홈</span>
+            <h3>6대 문서 포맷 &amp; 깔끔한 서재</h3>
+            <p>PDF·DOCX·HWPX·EPUB·MD·TXT 파일을 한 번에 올리고, 최근 순·제목순·읽는 중 필터와 닫기 가능한 팁 카드로 쾌적하게 관리합니다.</p>
+          </div>
+        </article>
+        <article class="shot-card">
+          <div class="shot-frame" data-shot="1" role="button" tabindex="0" aria-label="리플로우 뷰 스크린샷 확대">
             <img src="assets/screenshot-reflow.jpg" alt="글숨 리플로우 뷰 실시간 하이라이트 낭독 화면" loading="lazy" />
             <span class="shot-zoom-hint">확대</span>
           </div>
           <div class="shot-caption">
             <span class="card-tag">리플로우 뷰</span>
             <h3>실시간 하이라이트 낭독</h3>
-            <p>읽는 문장을 노란색으로 따라가며, 영문 초록과 본문을 자연스럽게 이어 듣습니다.</p>
+            <p>읽는 문장을 선명한 하이라이트로 따라가며, 영문 초록과 본문을 자연스럽게 이어 듣습니다.</p>
           </div>
         </article>
         <article class="shot-card">
-          <div class="shot-frame" data-shot="1" role="button" tabindex="0" aria-label="원본 페이지 뷰 스크린샷 확대">
+          <div class="shot-frame" data-shot="2" role="button" tabindex="0" aria-label="원본 페이지 뷰 스크린샷 확대">
             <img src="assets/screenshot-original.jpg" alt="글숨 원본 페이지 뷰 및 각주 확인 화면" loading="lazy" />
             <span class="shot-zoom-hint">확대</span>
           </div>
           <div class="shot-caption">
             <span class="card-tag">원본 페이지</span>
             <h3>논문 원본 뷰 &amp; 각주 확인</h3>
-            <p>학술 논문 원본 레이아웃과 하단 각주를 그대로 보며 확대·탐색하고 원하는 위치부터 바로 재생합니다.</p>
+            <p>학술 논문 원본 레이아웃과 하단 각주를 그대로 보며 길게 눌러 형광펜·메모를 남기고 원하는 위치부터 바로 재생합니다.</p>
           </div>
         </article>
         <article class="shot-card">
-          <div class="shot-frame" data-shot="2" role="button" tabindex="0" aria-label="재생 및 화면 설정 스크린샷 확대">
+          <div class="shot-frame" data-shot="3" role="button" tabindex="0" aria-label="독서 기록 대시보드 스크린샷 확대">
+            <img src="assets/screenshot-stats.jpg" alt="글숨 독서 기록, 프리즘 막대 그래프 및 12주 독서 잔디 화면" loading="lazy" />
+            <span class="shot-zoom-hint">확대</span>
+          </div>
+          <div class="shot-caption">
+            <span class="card-tag">독서 기록</span>
+            <h3>독서 그래프 &amp; 12주 잔디</h3>
+            <p>실제 낭독 시간과 완독 문장 수를 자동 집계해 7일·30일 프리즘 그래프, 연속 독서일, 12주 독서 잔디로 한눈에 확인합니다.</p>
+          </div>
+        </article>
+        <article class="shot-card">
+          <div class="shot-frame" data-shot="4" role="button" tabindex="0" aria-label="재생 및 화면 설정 스크린샷 확대">
             <img src="assets/screenshot-playback.jpg" alt="글숨 재생 속도, 음높이, 테마 설정 화면" loading="lazy" />
             <span class="shot-zoom-hint">확대</span>
           </div>
@@ -1151,7 +1173,7 @@
           </div>
         </article>
         <article class="shot-card">
-          <div class="shot-frame" data-shot="3" role="button" tabindex="0" aria-label="필터 및 사전 설정 스크린샷 확대">
+          <div class="shot-frame" data-shot="5" role="button" tabindex="0" aria-label="필터 및 사전 설정 스크린샷 확대">
             <img src="assets/screenshot-filter.jpg" alt="글숨 표·수식 스마트 스킵 및 한·영 논문 필터 화면" loading="lazy" />
             <span class="shot-zoom-hint">확대</span>
           </div>
@@ -1177,19 +1199,19 @@
             </span>
             <span class="platform-pill both">Android · Web</span>
           </div>
-          <h3>4대 문서 포맷 &amp; 스캔 PDF OCR</h3>
-          <p><strong>PDF · DOCX · HWPX · EPUB</strong>(DRM 없는 전자책)을 지원하며, 학술지 2단 편집을 자동 정렬합니다. 텍스트가 없는 스캔 PDF도 <strong>Google ML Kit 한·영 OCR</strong>로 인식해 낭독합니다.</p>
+          <h3>6대 문서 포맷 &amp; 스캔 PDF OCR</h3>
+          <p><strong>PDF · DOCX · HWPX · EPUB · MD · TXT</strong> 6대 포맷을 지원하며, 2단 학술 논문 읽기 순서와 KCI 한글 PDF 음절 누락을 정밀 보정합니다. 스캔 PDF도 <strong>Google ML Kit 한·영 OCR</strong>로 인식해 낭독합니다.</p>
         </article>
 
         <article class="feat-card">
           <div class="feat-card-head">
             <span class="feat-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
             </span>
             <span class="platform-pill">Android</span>
           </div>
-          <h3>MP3 오디오북 추출 &amp; 오프라인 캐싱</h3>
-          <p>논문이나 책 전체를 <strong>MP3 오디오 파일로 한 번에 추출</strong>해 소장·공유하거나, 음성을 미리 캐싱해 지하철·비행기에서도 데이터 걱정 없이 끊김 없이 들을 수 있습니다.</p>
+          <h3>독서 기록 대시보드 &amp; MP3 오디오북</h3>
+          <p>실제 낭독 시간과 완독 문장 수를 자동 집계해 <strong>7일·30일 프리즘 그래프와 12주 독서 잔디</strong>로 보여 주며, 논문 전체를 <strong>MP3 오디오북으로 추출</strong>해 소장·공유할 수 있습니다.</p>
         </article>
 
         <article class="feat-card">
@@ -1233,7 +1255,7 @@
             <span class="platform-pill both">Android · Web</span>
           </div>
           <h3>원본·리플로우 뷰 &amp; 연구 메모</h3>
-          <p>텍스트 리플로우와 원본 페이지 보기를 오가며(웹은 <strong>나란히 보기</strong> 지원), PDF 여백 크롭, <strong>4색 형광펜 · 텍스트/음성 메모</strong> 기록 및 <strong>Markdown 내보내기</strong>를 제공합니다.</p>
+          <p>텍스트 리플로우와 원본 페이지 보기를 오가며(웹은 <strong>나란히 보기</strong> 지원), PDF 여백 크롭, <strong>4색 형광펜 · 텍스트/음성 메모</strong> 기록 및 <strong>MD · TXT 파일 내보내기</strong>를 앱과 웹 모두에서 제공합니다.</p>
         </article>
       </div>
 
@@ -1260,10 +1282,10 @@
               <span>문서 · 파싱</span>
             </div>
             <ul class="feat-list">
-              <li><span class="feat-check">✓</span><span><strong>2단(다단) 학술지 자동 정렬</strong> — 좌·우 칼럼을 감지해 자연스러운 읽기 순서로 재구성합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>6대 문서 포맷 통합 지원</strong> — PDF, DOCX, HWPX, EPUB 2/3(DRM 사전 감지), Markdown(<code>.md</code>), 텍스트(<code>.txt</code>)를 지원합니다.<span class="mini-tag">Android · Web</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>2단(다단) 학술 논문 정밀 정렬</strong> — 좁은 열 여백의 2단 논문에서도 좌·우 단을 정확히 분리해 자연스러운 순서로 읽습니다.<span class="mini-tag">Android · Web</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>KCI 한글 PDF 음절 복원 &amp; 하이브리드 OCR</strong> — Distiller 한글 음절 누락을 자동 보정하고, 손상 줄만 선별 OCR하며 삽입 이미지 노이즈를 차단합니다.<span class="mini-tag">Android</span></span></li>
               <li><span class="feat-check">✓</span><span><strong>목차(TOC) 자동 추출 &amp; 이동</strong> — 장·절 헤딩을 분석해 원하는 섹션으로 바로 점프합니다.</span></li>
-              <li><span class="feat-check">✓</span><span><strong>스캔 PDF 자동 OCR</strong> — 텍스트가 없는 이미지 PDF를 자동 감지해 한·영 문자를 인식합니다.<span class="mini-tag">Android</span></span></li>
-              <li><span class="feat-check">✓</span><span><strong>EPUB 2/3 전자책 &amp; DRM 사전 감지</strong> — DRM 없는 전자책의 리치 HTML 보기·각주·대용량 이미지 최적화를 지원합니다.<span class="mini-tag">Android</span></span></li>
               <li><span class="feat-check">✓</span><span><strong>내장 샘플 논문 즉시 체험</strong> — 파일을 올리지 않아도 설치 직후 각주·필터·한영 전환을 바로 테스트합니다.</span></li>
             </ul>
           </div>
@@ -1275,7 +1297,7 @@
             </div>
             <ul class="feat-list">
               <li><span class="feat-check">✓</span><span><strong>사용자 맞춤 발음 사전</strong> — 전공 용어·약어를 일반 치환 및 정규식(Regex)으로 등록합니다.<span class="mini-tag">Android</span></span></li>
-              <li><span class="feat-check">✓</span><span><strong>학술 약어·URL 자연 발음</strong> — <code>p. 42</code>→42쪽, <code>et al.</code>→등, 웹 주소는 ‘웹 링크’로 부드럽게 변환합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>학술 약어·로마자·URL 자연 발음</strong> — <code>p. 42</code>→42쪽, <code>et al.</code>→등, 소문자·괄호 로마자(<code>(i)</code>, <code>제 iv장</code>)와 웹 주소를 자연스럽게 변환합니다.<span class="mini-tag">Android · Web</span></span></li>
               <li><span class="feat-check">✓</span><span><strong>표·수식 3모드</strong> — 그대로 읽기 / 캡션만 읽기 / 모두 건너뛰기 중 선택할 수 있습니다.</span></li>
               <li><span class="feat-check">✓</span><span><strong>참고문헌(References) 자동 정지</strong> — 본문이 끝나고 참고문헌이 시작되면 자동으로 낭독을 멈춥니다.</span></li>
               <li><span class="feat-check">✓</span><span><strong>오프라인 모델 용량 관리 &amp; 미리 듣기</strong> — Supertonic 3/2 설치 용량 확인·원터치 삭제와 성우별 미리 듣기를 지원합니다.</span></li>
@@ -1288,11 +1310,11 @@
               <span>재생 · 백그라운드 · 편의</span>
             </div>
             <ul class="feat-list">
+              <li><span class="feat-check">✓</span><span><strong>독서 기록 대시보드 &amp; 12주 독서 잔디</strong> — 날짜·문서별 낭독 시간과 완독 문장 수를 자동 집계해 7일·30일 프리즘 그래프와 12주 잔디로 확인합니다.<span class="mini-tag">Android</span></span></li>
               <li><span class="feat-check">✓</span><span><strong>화면 꺼짐 백그라운드 재생</strong> — 잠금화면·알림창·블루투스 이어폰 버튼으로 장시간 안정 제어합니다.<span class="mini-tag">Android</span></span></li>
-              <li><span class="feat-check">✓</span><span><strong>통화·알림음 자동 이어듣기</strong> — 카톡 알림·전화가 오면 잠시 멈췄다가 종료 후 끊긴 자리에서 자동 재개합니다.<span class="mini-tag">Android</span></span></li>
-              <li><span class="feat-check">✓</span><span><strong>수면 타이머</strong> — 15·30·45·60분, 현재 문단 끝, 현재 챕터 끝 정지를 지원합니다.</span></li>
-              <li><span class="feat-check">✓</span><span><strong>배속·음높이·볼륨 세밀 제어</strong> — 0.8x~2.5x 배속(피치 유지), 음높이(톤), 문장·문단 단위 탐색을 제공합니다.</span></li>
-              <li><span class="feat-check">✓</span><span><strong>데스크톱 단축키 &amp; 인앱 업데이트</strong> — 웹 키보드 단축키(<code>Space</code>, <code>←/→</code>, <code>↑/↓</code>)<span class="mini-tag">Web</span>와 앱 내 첫 실행 온보딩·새 버전 업데이트 확인<span class="mini-tag">Android</span>을 제공합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>통화·알림음·내비게이션 자동 이어듣기</strong> — 카톡 알림·전화·TMap 내비 안내 중에도 낭독을 유지하거나 끝나면 끊긴 자리에서 자동 재개합니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>수면 타이머 &amp; 배속·음높이 세밀 제어</strong> — 15~60분·문단/챕터 끝 정지와 0.8x~2.5x 배속(피치 유지), 음높이(톤) 조절을 제공합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>데스크톱 단축키 &amp; 자동 업데이트 안내</strong> — 웹 키보드 단축키(<code>Space</code>, <code>←/→</code>, <code>↑/↓</code>)<span class="mini-tag">Web</span>와 앱 실행 시 새 버전 자동 업데이트 팝업<span class="mini-tag">Android</span>을 제공합니다.</span></li>
             </ul>
           </div>
 
@@ -1302,10 +1324,10 @@
               <span>화면 · 메모 · 개인정보 보호</span>
             </div>
             <ul class="feat-list">
-              <li><span class="feat-check">✓</span><span><strong>3종 읽기 테마</strong> — 라이트(Prism Glass) · 페이퍼(Indigo Paper) · 다크(Obsidian Prism)를 지원합니다.</span></li>
+              <li><span class="feat-check">✓</span><span><strong>서재 정렬·팁 카드 &amp; 3종 읽기 테마</strong> — 최근 순·제목순·읽는 중 정렬, 닫기 가능한 서재 팁 카드, 라이트·페이퍼·다크 테마를 지원합니다.</span></li>
               <li><span class="feat-check">✓</span><span><strong>PDF 상하좌우 여백 크롭</strong> — 불필요한 여백을 잘라내어 모바일 화면에서 본문을 크게 봅니다.<span class="mini-tag">Android</span></span></li>
               <li><span class="feat-check">✓</span><span><strong>텍스트 + 원본 PDF 나란히 보기</strong> — 데스크톱 넓은 화면에서 현재 낭독 문장을 양쪽 화면에 실시간 동기화합니다.<span class="mini-tag">Web</span></span></li>
-              <li><span class="feat-check">✓</span><span><strong>4색 형광펜 · 음성 메모 · Markdown</strong> — 듣는 중 음성 메모를 녹음하고 전체 주석을 Markdown으로 내보냅니다.<span class="mini-tag">Android</span></span></li>
+              <li><span class="feat-check">✓</span><span><strong>4색 형광펜 · 음성 메모 · MD/TXT 내보내기</strong> — 원본 뷰 문장을 길게 눌러 형광펜·메모를 남기고 MD 또는 TXT 파일로 저장·공유합니다.<span class="mini-tag">Android · Web</span></span></li>
               <li><span class="feat-check">✓</span><span><strong>100% 로컬 저장 · 무광고 · 무가입</strong> — 모든 논문과 메모는 사용자 기기 안에만 저장되며 개인 추적을 하지 않습니다.</span></li>
             </ul>
           </div>
@@ -1315,9 +1337,9 @@
       <div class="voice-banner">
         <div>
           <h3>어떤 목소리(성우)로 들을 수 있나요?</h3>
-          <p>인터넷 없이 듣는 Supertonic 3 · 2(10성우)부터 바로 쓰는 Edge 음성·로컬 서버까지, 전체 성우 목록을 한눈에 비교해 보세요.</p>
+          <p>인터넷 없이 듣는 Supertonic 3 · 2(10성우)부터 바로 쓰는 Edge 음성·로컬 서버까지, 전체 성우 목소리를 페이지에서 바로 미리 들어보고 비교할 수 있습니다.</p>
         </div>
-        <a class="btn-secondary" href="voices.html">지원 성우 · 목소리 가이드 보기 →</a>
+        <a class="btn-secondary" href="voices.html">성우 목소리 미리 듣기 · 가이드 →</a>
       </div>
     </section>
 
@@ -1388,8 +1410,10 @@
   <script>
     (function initLightbox() {
       const shots = [
+        { src: "assets/screenshot-library.jpg", title: "서재 · 홈 · 6대 문서 포맷 & 깔끔한 서재" },
         { src: "assets/screenshot-reflow.jpg", title: "리플로우 뷰 · 실시간 하이라이트 낭독" },
         { src: "assets/screenshot-original.jpg", title: "원본 페이지 · 논문 원본 뷰 & 각주 확인" },
+        { src: "assets/screenshot-stats.jpg", title: "독서 기록 · 프리즘 그래프 & 12주 독서 잔디" },
         { src: "assets/screenshot-playback.jpg", title: "재생 · 화면 · 배속 · 음높이 · 3종 테마" },
         { src: "assets/screenshot-filter.jpg", title: "필터 · 사전 · 학술 논문 원클릭 필터" }
       ];
