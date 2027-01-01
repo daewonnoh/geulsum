@@ -47,6 +47,20 @@ export const SLEEP_TIMER_LABELS: Record<SleepTimerMode, string> = {
 
 export type NoteExportFormat = 'MARKDOWN' | 'TXT';
 
+export type LibrarySortMode = 'RECENT' | 'TITLE' | 'READING';
+
+export interface ReadingLogEntry {
+  /** Composite key: `${dateKey}::${documentId}` */
+  id: string;
+  /** Local date string YYYY-MM-DD */
+  dateKey: string;
+  documentId: string;
+  documentTitle: string;
+  durationSec: number;
+  sentencesCount: number;
+  updatedAt: number;
+}
+
 export interface CropMargins {
   left: number;
   top: number;

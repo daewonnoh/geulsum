@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
+  BarChart3,
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Columns2,
@@ -36,6 +38,7 @@ import {
   SLEEP_TIMER_LABELS,
   type FootnoteMode,
   type HighlightColor,
+  type LibrarySortMode,
   type NoteExportFormat,
   type ReaderThemeMode,
   type ReaderViewMode,
@@ -45,6 +48,7 @@ import { PdfOriginalPane } from './components/PdfOriginalPane';
 import { RichHtmlOriginalPane } from './components/RichHtmlOriginalPane';
 import { SettingsModal } from './components/SettingsModal';
 import { OnboardingModal } from './components/OnboardingModal';
+import { ReadingStatsModal } from './components/ReadingStatsModal';
 
 const NEXT_THEME: Record<ReaderThemeMode, ReaderThemeMode> = {
   SEPIA: 'LIGHT',
@@ -100,6 +104,7 @@ export default function App() {
     setSidebarTab,
     setSidebarOpen,
     setSettingsOpen,
+    setStatsOpen,
     setCropEditMode,
     saveCropMargins,
     setActiveFootnotePopup,
@@ -133,6 +138,8 @@ export default function App() {
   const [contextSegIdx, setContextSegIdx] = React.useState<number | null>(null);
   const [contextColor, setContextColor] = React.useState<HighlightColor>('YELLOW');
   const [contextNote, setContextNote] = React.useState('');
+  const [librarySort, setLibrarySort] = React.useState<LibrarySortMode>('RECENT');
+  const [pendingDeleteDoc, setPendingDeleteDoc] = React.useState<{ id: string; title: string } | null>(null);
 
   const activeDoc = useMemo(
     () => documents.find((d) => d.id === activeDocId) ?? documents[0],
@@ -229,6 +236,30 @@ export default function App() {
     setContextColor('YELLOW');
     setContextNote('');
   };
+
+  const sortedDocuments = useMemo(() => {
+    const list = [...documents];
+    if (librarySort === 'TITLE') {
+      return list.sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+    }
+    if (librarySort === 'READING') {
+      return list.sort((a, b) => {
+        const pa = readingPositions[a.id];
+        const pb = readingPositions[b.id];
+        const pctA = pa && pa.totalSegments > 0 ? (pa.segmentIndex + 1) / pa.totalSegments : 0;
+        const pctB = pb && pb.totalSegments > 0 ? (pb.segmentIndex + 1) / pb.totalSegments : 0;
+        const readingA = pctA > 0 && pctA < 0.95 ? 1 : 0;
+        const readingB = pctB > 0 && pctB < 0.95 ? 1 : 0;
+        if (readingA !== readingB) return readingB - readingA;
+        return (pb?.updatedAt ?? 0) - (pa?.updatedAt ?? 0);
+      });
+    }
+    return list.sort((a, b) => {
+      const ta = readingPositions[a.id]?.updatedAt ?? 0;
+      const tb = readingPositions[b.id]?.updatedAt ?? 0;
+      return tb - ta;
+    });
+  }, [documents, librarySort, readingPositions]);
 
   const segmentsByParagraph = useMemo(() => {
     const map = new Map<number, { index: number; seg: (typeof segments)[number] }[]>();
@@ -397,6 +428,17 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => setStatsOpen(true)}
+            className="rounded-lg p-2 hover:opacity-75"
+            style={{ color: 'var(--muted)' }}
+            title="독서 기록 대시보드"
+            aria-label="독서 기록"
+          >
+            <BarChart3 className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setThemeMode(NEXT_THEME[themeMode])}
             className="rounded-lg p-2 hover:opacity-75"
             style={{ color: 'var(--muted)' }}
@@ -472,6 +514,14 @@ export default function App() {
           }}
         >
           필터 {anyFilterOn ? 'ON' : 'OFF'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setStatsOpen(true)}
+          className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold"
+          style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--ink)' }}
+        >
+          독서 기록
         </button>
         <button
           type="button"
@@ -656,53 +706,96 @@ export default function App() {
                   </p>
                 )
               ) : sidebarTab === 'LIBRARY' ? (
-                <ul className="space-y-2">
-                  {documents.map((doc) => {
-                    const active = doc.id === activeDoc.id;
-                    const posRec = readingPositions[doc.id];
-                    const pct =
-                      posRec && posRec.totalSegments > 0
-                        ? Math.min(100, Math.round(((posRec.segmentIndex + 1) / posRec.totalSegments) * 100))
-                        : 0;
-                    return (
-                      <li key={doc.id} className="group relative">
-                        <button
-                          type="button"
-                          onClick={() => selectDocument(doc.id)}
-                          className="w-full rounded-xl border p-2.5 pr-8 text-left transition"
-                          style={{
-                            borderColor: active ? 'var(--accent)' : 'var(--border)',
-                            background: active ? 'var(--footnote-bg)' : 'var(--bg)',
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold" style={{ color: 'var(--accent)' }}>
-                            <span className="flex items-center gap-1.5">
-                              <BookOpen className="h-3.5 w-3.5" />
-                              <span>{doc.format}</span>
-                            </span>
-                            {pct > 0 && <span className="tabular-nums opacity-80">{pct}%</span>}
-                          </div>
-                          <div className="mt-1 line-clamp-2 text-xs font-semibold">{doc.title}</div>
-                          {pct > 0 && (
-                            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
-                              <div className="h-full rounded-full" style={{ width: `${pct}%`, background: 'var(--accent)' }} />
-                            </div>
-                          )}
-                        </button>
-                        {doc.format !== 'SAMPLE' && (
+                <div className="space-y-2.5">
+                  {documents.length >= 2 && (
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: 'RECENT', label: '최근 순' },
+                          { id: 'TITLE', label: '제목순' },
+                          { id: 'READING', label: '읽는 중' },
+                        ] as { id: LibrarySortMode; label: string }[]
+                      ).map((opt) => {
+                        const active = librarySort === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setLibrarySort(opt.id)}
+                            className="rounded-lg border py-1 text-[10px] font-bold transition"
+                            style={{
+                              borderColor: active ? 'var(--accent)' : 'var(--border)',
+                              background: active ? 'var(--footnote-bg)' : 'var(--surface-2)',
+                              color: active ? 'var(--accent)' : 'var(--muted)',
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <ul className="space-y-2">
+                    {sortedDocuments.map((doc) => {
+                      const active = doc.id === activeDoc.id;
+                      const posRec = readingPositions[doc.id];
+                      const pct =
+                        posRec && posRec.totalSegments > 0
+                          ? Math.min(100, Math.round(((posRec.segmentIndex + 1) / posRec.totalSegments) * 100))
+                          : 0;
+                      const isCompleted = pct >= 95;
+                      return (
+                        <li key={doc.id} className="group relative">
                           <button
                             type="button"
-                            onClick={() => deleteDocument(doc.id)}
-                            className="absolute right-2 top-2.5 rounded p-1 text-red-500 opacity-60 transition hover:opacity-100"
-                            title="서재에서 삭제"
+                            onClick={() => selectDocument(doc.id)}
+                            className="w-full rounded-xl border p-2.5 pr-8 text-left transition"
+                            style={{
+                              borderColor: active ? 'var(--accent)' : 'var(--border)',
+                              background: active ? 'var(--footnote-bg)' : 'var(--bg)',
+                            }}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold" style={{ color: 'var(--accent)' }}>
+                              <span className="flex items-center gap-1.5">
+                                <BookOpen className="h-3.5 w-3.5" />
+                                <span>{doc.format}</span>
+                              </span>
+                              {isCompleted ? (
+                                <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-600">
+                                  <CheckCircle2 className="h-3 w-3" /> 완독
+                                </span>
+                              ) : pct > 0 ? (
+                                <span className="tabular-nums opacity-80">{pct}%</span>
+                              ) : null}
+                            </div>
+                            <div className="mt-1 line-clamp-2 text-xs font-semibold">{doc.title}</div>
+                            {pct > 0 && (
+                              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${pct}%`,
+                                    background: isCompleted ? '#10B981' : 'var(--accent)',
+                                  }}
+                                />
+                              </div>
+                            )}
                           </button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                          {doc.format !== 'SAMPLE' && (
+                            <button
+                              type="button"
+                              onClick={() => setPendingDeleteDoc({ id: doc.id, title: doc.title })}
+                              className="absolute right-2 top-2.5 rounded p-1 text-red-500 opacity-60 transition hover:opacity-100"
+                              title="서재에서 삭제"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               ) : (
                 <div className="space-y-2.5">
                   <div className="flex items-center gap-1.5">
@@ -1380,7 +1473,47 @@ export default function App() {
         </div>
       )}
 
+      {/* Document Delete Confirmation Modal */}
+      {pendingDeleteDoc && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+          onClick={() => setPendingDeleteDoc(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border p-5 shadow-2xl"
+            style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-extrabold">문서를 서재에서 삭제할까요?</h3>
+            <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+              <strong style={{ color: 'var(--ink)' }}>{pendingDeleteDoc.title}</strong> 문서와 저장된 읽기 위치가 브라우저 서재에서 삭제됩니다.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteDoc(null)}
+                className="rounded-xl border px-3.5 py-2 text-xs font-bold"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteDocument(pendingDeleteDoc.id);
+                  setPendingDeleteDoc(null);
+                }}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:opacity-90"
+              >
+                삭제
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <SettingsModal />
+      <ReadingStatsModal />
       <OnboardingModal />
     </div>
   );

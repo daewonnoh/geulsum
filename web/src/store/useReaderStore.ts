@@ -8,6 +8,7 @@ import type {
   ParsedDocument,
   ReaderThemeMode,
   ReaderViewMode,
+  ReadingLogEntry,
   SleepTimerMode,
   SmartFilterConfig,
   SpeechSegment,
@@ -30,6 +31,7 @@ import {
   deleteAnnotationFromDb,
   deleteDocumentFromDb,
   loadAllDocumentsFromDb,
+  loadAllReadingLogs,
   loadAllReadingPositions,
   loadAnnotationsForDoc,
   loadCropMargins,
@@ -37,9 +39,16 @@ import {
   saveAnnotationToDb,
   saveCropMargins as saveCropMarginsToDb,
   saveDocumentToDb,
+  saveReadingLogEntry,
   saveReadingPosition,
   type ReadingPositionRecord,
 } from '../storage/libraryDb';
+
+function getTodayDateKey(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 const SETTINGS_STORAGE_KEY = 'geulsum_web_tts_settings_v1';
 const FILTER_STORAGE_KEY = 'geulsum_web_filter_config_v1';
@@ -111,6 +120,7 @@ interface ReaderState {
   segments: SpeechSegment[];
   annotations: AnnotationItem[];
   readingPositions: Record<string, ReadingPositionRecord>;
+  readingLogs: ReadingLogEntry[];
   cropMargins: CropMargins;
   isCropEditMode: boolean;
   currentIndex: number;
@@ -126,6 +136,7 @@ interface ReaderState {
   sidebarTab: 'LIBRARY' | 'TOC' | 'NOTES';
   sidebarOpen: boolean;
   settingsOpen: boolean;
+  statsOpen: boolean;
   onboardingOpen: boolean;
   activeFootnotePopup: { number: string; text: string } | null;
 
@@ -158,6 +169,7 @@ interface ReaderState {
   setSidebarTab: (tab: 'LIBRARY' | 'TOC' | 'NOTES') => void;
   setSidebarOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
+  setStatsOpen: (open: boolean) => void;
   setOnboardingOpen: (open: boolean) => void;
   completeOnboarding: () => void;
   setCropEditMode: (enabled: boolean) => void;
@@ -217,6 +229,7 @@ let resumeTtsAfterVoiceMemo = false;
 let audioExportAbort: AbortController | null = null;
 let playbackToken = 0;
 let sleepTimerHandle: ReturnType<typeof setInterval> | null = null;
+let segmentSpeakStartMs = 0;
 
 function stopAllAudio() {
   playbackToken++;
@@ -282,9 +295,47 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     void synthesizeBlobForSegment(nextSeg, settings).catch(() => {});
   };
 
+  const recordCompletedSegment = (doc: ParsedDocument) => {
+    const now = Date.now();
+    const elapsedSec =
+      segmentSpeakStartMs > 0
+        ? Math.max(1, Math.min(180, Math.round((now - segmentSpeakStartMs) / 1000)))
+        : 3;
+    segmentSpeakStartMs = 0;
+    const dateKey = getTodayDateKey();
+    const id = `${dateKey}::${doc.id}`;
+    const prevLogs = get().readingLogs;
+    const existing = prevLogs.find((l) => l.id === id);
+    const updated: ReadingLogEntry = existing
+      ? {
+          ...existing,
+          documentTitle: doc.title,
+          durationSec: existing.durationSec + elapsedSec,
+          sentencesCount: existing.sentencesCount + 1,
+          updatedAt: now,
+        }
+      : {
+          id,
+          dateKey,
+          documentId: doc.id,
+          documentTitle: doc.title,
+          durationSec: elapsedSec,
+          sentencesCount: 1,
+          updatedAt: now,
+        };
+    void saveReadingLogEntry(updated);
+    const nextLogs = existing
+      ? prevLogs.map((l) => (l.id === id ? updated : l))
+      : [...prevLogs, updated];
+    set({ readingLogs: nextLogs });
+  };
+
   const advanceAfterSegment = () => {
     const latest = get();
     if (!latest.isPlaying) return;
+    const doc = getActiveDoc(latest.documents, latest.activeDocId);
+    recordCompletedSegment(doc);
+
     const curSeg = latest.segments[latest.currentIndex];
     const nextSeg = latest.segments[latest.currentIndex + 1];
 
@@ -301,9 +352,23 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     }
 
     if (latest.currentIndex + 1 < latest.segments.length) {
-      set({ currentIndex: latest.currentIndex + 1 });
+      const nextIdx = latest.currentIndex + 1;
+      void saveReadingPosition(doc.id, nextIdx, latest.segments.length);
+      set({
+        currentIndex: nextIdx,
+        readingPositions: {
+          ...latest.readingPositions,
+          [doc.id]: {
+            docId: doc.id,
+            segmentIndex: nextIdx,
+            totalSegments: latest.segments.length,
+            updatedAt: Date.now(),
+          },
+        },
+      });
       void speakCurrent();
     } else {
+      void saveReadingPosition(doc.id, latest.currentIndex, latest.segments.length);
       set({ isPlaying: false, isSynthesizing: false, statusMessage: '문서 끝까지 낭독을 마쳤습니다.' });
     }
   };
@@ -324,6 +389,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     }
 
     updateMediaSession(doc, seg, true);
+    segmentSpeakStartMs = Date.now();
 
     // 1. Web Speech API (default zero-install)
     if (state.ttsSettings.engineId === 'web-speech') {
@@ -403,6 +469,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     segments: initialQueue,
     annotations: [],
     readingPositions: {},
+    readingLogs: [],
     cropMargins: { ...DEFAULT_CROP_MARGINS },
     isCropEditMode: false,
     currentIndex: 0,
@@ -418,6 +485,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     sidebarTab: 'TOC',
     sidebarOpen: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
     settingsOpen: false,
+    statsOpen: false,
     onboardingOpen: !initialUiPrefs.hasSeenOnboarding,
     activeFootnotePopup: null,
 
@@ -447,9 +515,10 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     audioExportStatus: null,
 
     hydrateFromDb: async () => {
-      const [savedDocs, allPositions] = await Promise.all([
+      const [savedDocs, allPositions, allLogs] = await Promise.all([
         loadAllDocumentsFromDb(),
         loadAllReadingPositions(),
+        loadAllReadingLogs(),
       ]);
       const allDocs = savedDocs.length > 0 ? [...savedDocs, initialSample] : [initialSample];
       const activeId = allDocs[0].id;
@@ -471,6 +540,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
         segments: nextQueue,
         annotations: annots,
         readingPositions: allPositions,
+        readingLogs: allLogs,
         cropMargins: crop,
         currentIndex: Math.min(pos, Math.max(0, nextQueue.length - 1)),
       });
@@ -654,6 +724,7 @@ export const useReaderStore = create<ReaderState>((set, get) => {
     setSidebarTab: (sidebarTab) => set({ sidebarTab }),
     setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+    setStatsOpen: (statsOpen) => set({ statsOpen }),
     setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
     completeOnboarding: () => {
       const state = get();

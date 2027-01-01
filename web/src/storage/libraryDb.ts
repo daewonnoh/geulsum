@@ -1,12 +1,13 @@
-import type { AnnotationItem, CropMargins, ParsedDocument } from '../types/document';
+import type { AnnotationItem, CropMargins, ParsedDocument, ReadingLogEntry } from '../types/document';
 import { DEFAULT_CROP_MARGINS } from '../types/document';
 
 const DB_NAME = 'geulsum_web_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_DOCS = 'documents';
 const STORE_POS = 'positions';
 const STORE_ANNOTS = 'annotations';
 const STORE_CROPS = 'crops';
+const STORE_LOGS = 'reading_logs';
 
 export interface ReadingPositionRecord {
   docId: string;
@@ -36,6 +37,10 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_CROPS)) {
         db.createObjectStore(STORE_CROPS, { keyPath: 'docId' });
+      }
+      if (!db.objectStoreNames.contains(STORE_LOGS)) {
+        const logs = db.createObjectStore(STORE_LOGS, { keyPath: 'id' });
+        logs.createIndex('by_date', 'dateKey', { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -207,6 +212,34 @@ export async function loadAnnotationsForDoc(docId: string): Promise<AnnotationIt
       const tx = db.transaction(STORE_ANNOTS, 'readonly');
       const req = tx.objectStore(STORE_ANNOTS).index('by_doc').getAll(docId);
       req.onsuccess = () => resolve((req.result as AnnotationItem[]) ?? []);
+      req.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveReadingLogEntry(entry: ReadingLogEntry): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_LOGS, 'readwrite');
+      tx.objectStore(STORE_LOGS).put(entry);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadAllReadingLogs(): Promise<ReadingLogEntry[]> {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE_LOGS, 'readonly');
+      const req = tx.objectStore(STORE_LOGS).getAll();
+      req.onsuccess = () => resolve((req.result as ReadingLogEntry[]) ?? []);
       req.onerror = () => resolve([]);
     });
   } catch {
