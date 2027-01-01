@@ -94,6 +94,46 @@
     }
     .filter-btn.active { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
 
+    .sample-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 16px;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: grid;
+      gap: 4px;
+    }
+    .sample-banner strong { color: var(--ink); }
+
+    .preview-cell { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .play-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .play-btn:hover:not(:disabled) { border-color: var(--accent-2); color: var(--accent); }
+    .play-btn.loading { opacity: 0.65; cursor: wait; }
+    .play-btn.playing { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    .play-btn:disabled { opacity: 0.5; cursor: not-allowed; font-weight: 600; }
+    .play-status {
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: var(--accent);
+      min-height: 1.2em;
+    }
+
     .steps-box { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 22px; }
     .steps-list { list-style: none; display: grid; gap: 12px; margin-top: 10px; }
     .steps-list li { display: flex; gap: 12px; align-items: flex-start; font-size: 0.92rem; }
@@ -277,6 +317,12 @@
         </div>
       </div>
 
+      <div class="sample-banner">
+        <div><strong>한국어 기본 샘플:</strong> "글숨은 긴 논문과 전자책을 자연스러운 목소리로 읽어 주는 앱입니다. 오늘도 눈의 피로를 덜고 편하게 들어 보세요."</div>
+        <div><strong>Supertonic 3 한영 혼용 샘플:</strong> "글숨은 긴 PDF 논문과 전자책을 자연스러운 AI 목소리로 읽어 주는 앱입니다. 오늘도 편하게 들어 보세요."</div>
+        <div><strong>영어 샘플:</strong> "Geulsum reads long academic papers aloud with natural voices, helping you listen comfortably anywhere."</div>
+      </div>
+
       <div class="table-wrap">
         <table id="voice-table">
           <thead>
@@ -284,6 +330,7 @@
               <th>엔진</th>
               <th>언어</th>
               <th>성우 이름</th>
+              <th>미리 듣기</th>
               <th>성별</th>
               <th>목소리 느낌 · 특징</th>
               <th>인터넷</th>
@@ -291,44 +338,45 @@
           </thead>
           <tbody>
             <!-- Edge -->
-            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>선희 (SunHi)</strong></td><td>여성</td><td>명확하고 차분한 톤 · 긴 논문 청취에 편안함</td><td>필요</td></tr>
-            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>인준 (InJoon)</strong></td><td>남성</td><td>자연스럽고 친근한 톤 · 균형 잡힌 낭독</td><td>필요</td></tr>
-            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>현수 다국어 (Hyunsu)</strong></td><td>남성</td><td>한글과 영어 단어가 섞인 논문에 가장 자연스러움</td><td>필요</td></tr>
-            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Aria</strong></td><td>여성</td><td>명확한 학술 톤 · 영문 초록과 인용문 낭독 추천</td><td>필요</td></tr>
-            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Andrew</strong></td><td>남성</td><td>다국어 지원 · 안정적이고 차분한 발음</td><td>필요</td></tr>
-            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Jenny</strong></td><td>여성</td><td>자연스럽고 부드러운 톤</td><td>필요</td></tr>
-            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Guy</strong></td><td>남성</td><td>차분한 낭독 톤</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>선희 (SunHi)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_ko_sunhi.mp3" data-label="듣기">▶ 듣기</button></div></td><td>여성</td><td>명확하고 차분한 톤 · 긴 논문 청취에 편안함</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>인준 (InJoon)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_ko_injoon.mp3" data-label="듣기">▶ 듣기</button></div></td><td>남성</td><td>자연스럽고 친근한 톤 · 균형 잡힌 낭독</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="ko"><td>Edge 음성</td><td>한국어</td><td><strong>현수 다국어 (Hyunsu)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_ko_hyunsu.mp3" data-label="듣기">▶ 듣기</button></div></td><td>남성</td><td>한글과 영어 단어가 섞인 논문에 가장 자연스러움</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Aria</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_en_aria.mp3" data-label="듣기">▶ 듣기</button></div></td><td>여성</td><td>명확한 학술 톤 · 영문 초록과 인용문 낭독 추천</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Andrew</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_en_andrew.mp3" data-label="듣기">▶ 듣기</button></div></td><td>남성</td><td>다국어 지원 · 안정적이고 차분한 발음</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Jenny</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_en_jenny.mp3" data-label="듣기">▶ 듣기</button></div></td><td>여성</td><td>자연스럽고 부드러운 톤</td><td>필요</td></tr>
+            <tr data-engine="edge" data-lang="en"><td>Edge 음성</td><td>영어</td><td><strong>Guy</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_en_guy.mp3" data-label="듣기">▶ 듣기</button></div></td><td>남성</td><td>차분한 낭독 톤</td><td>필요</td></tr>
 
             <!-- Supertonic 3 -->
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F1</strong></td><td>여성</td><td>차분한 기본 톤 · 오래 들어도 부담 없음</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F2</strong></td><td>여성</td><td>명확한 낭독 톤 · 또렷한 논문 전달력</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F3</strong></td><td>여성</td><td>따뜻한 톤 · 인문·문학 텍스트에 잘 어울림</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F4</strong></td><td>여성</td><td>또렷한 발음 · 빠른 배속에서도 선명함</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F5</strong></td><td>여성</td><td>부드러운 톤 · 취침 전 청취에 적합</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M1</strong></td><td>남성</td><td>안정적인 중저음</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M2</strong></td><td>남성</td><td>아나운서 톤 · 깔끔한 전달</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M3</strong></td><td>남성</td><td>친근한 톤</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M4</strong></td><td>남성</td><td>차분한 톤</td><td><strong>불필요</strong></td></tr>
-            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M5</strong></td><td>남성</td><td>학술·낭독 톤 · 논문 청취에 최적화</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F1</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_f1_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_f1_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_f1_en.m4a" data-label="영어">▶ 영어</button></div></td><td>여성</td><td>차분한 기본 톤 · 오래 들어도 부담 없음</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F2</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_f2_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_f2_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_f2_en.m4a" data-label="영어">▶ 영어</button></div></td><td>여성</td><td>명확한 낭독 톤 · 또렷한 논문 전달력</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F3</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_f3_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_f3_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_f3_en.m4a" data-label="영어">▶ 영어</button></div></td><td>여성</td><td>따뜻한 톤 · 인문·문학 텍스트에 잘 어울림</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F4</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_f4_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_f4_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_f4_en.m4a" data-label="영어">▶ 영어</button></div></td><td>여성</td><td>또렷한 발음 · 빠른 배속에서도 선명함</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>F5</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_f5_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_f5_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_f5_en.m4a" data-label="영어">▶ 영어</button></div></td><td>여성</td><td>부드러운 톤 · 취침 전 청취에 적합</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M1</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_m1_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_m1_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_m1_en.m4a" data-label="영어">▶ 영어</button></div></td><td>남성</td><td>안정적인 중저음</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M2</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_m2_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_m2_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_m2_en.m4a" data-label="영어">▶ 영어</button></div></td><td>남성</td><td>아나운서 톤 · 깔끔한 전달</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M3</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_m3_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_m3_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_m3_en.m4a" data-label="영어">▶ 영어</button></div></td><td>남성</td><td>친근한 톤</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M4</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_m4_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_m4_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_m4_en.m4a" data-label="영어">▶ 영어</button></div></td><td>남성</td><td>차분한 톤</td><td><strong>불필요</strong></td></tr>
+            <tr data-engine="supertonic" data-lang="ko en"><td>Supertonic 3</td><td>한·영 겸용</td><td><strong>M5</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="st3_m5_ko.m4a" data-label="한국어">▶ 한국어</button><button type="button" class="play-btn" data-sample="st3_m5_mix.m4a" data-label="한영혼용">▶ 한영혼용</button><button type="button" class="play-btn" data-sample="st3_m5_en.m4a" data-label="영어">▶ 영어</button></div></td><td>남성</td><td>학술·낭독 톤 · 논문 청취에 최적화</td><td><strong>불필요</strong></td></tr>
 
             <!-- Azure AI -->
-            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>선희 · 인준 · 현수</strong></td><td>여/남</td><td>Edge와 동일한 고음질 3성우 (월 50만 자 무료 키 연동)</td><td>필요</td></tr>
-            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>지민 (JiMin)</strong></td><td>여성</td><td>부드러운 톤</td><td>필요</td></tr>
-            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>봉진 (BongJin)</strong></td><td>남성</td><td>안정감 있는 중저음</td><td>필요</td></tr>
-            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>국민 (GookMin)</strong></td><td>남성</td><td>또렷한 발음</td><td>필요</td></tr>
-            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>서현 (SeoHyeon)</strong></td><td>여성</td><td>맑고 경쾌한 톤</td><td>필요</td></tr>
-            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>순복 (SoonBok)</strong></td><td>여성</td><td>따뜻하고 편안한 톤</td><td>필요</td></tr>
-            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>유진 (YuJin)</strong></td><td>여성</td><td>자연스러운 대화·낭독 톤</td><td>필요</td></tr>
-            <tr data-engine="azure" data-lang="en"><td>Azure AI</td><td>영어</td><td><strong>Aria · Andrew · Jenny · Guy</strong></td><td>여/남</td><td>자연스러운 영어 4성우 (학술·방송 톤)</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>선희 · 인준 · 현수</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_ko_sunhi.mp3" data-label="선희">▶ 선희</button><button type="button" class="play-btn" data-sample="edge_ko_injoon.mp3" data-label="인준">▶ 인준</button><button type="button" class="play-btn" data-sample="edge_ko_hyunsu.mp3" data-label="현수">▶ 현수</button></div></td><td>여/남</td><td>Edge와 동일한 고음질 3성우 (월 50만 자 무료 키 연동)</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>지민 (JiMin)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="azure_ko_jimin.mp3" data-label="듣기" disabled title="Azure API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>여성</td><td>부드러운 톤</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>봉진 (BongJin)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="azure_ko_bongjin.mp3" data-label="듣기" disabled title="Azure API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>남성</td><td>안정감 있는 중저음</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>국민 (GookMin)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="azure_ko_gookmin.mp3" data-label="듣기" disabled title="Azure API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>남성</td><td>또렷한 발음</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>서현 (SeoHyeon)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="azure_ko_seohyeon.mp3" data-label="듣기" disabled title="Azure API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>여성</td><td>맑고 경쾌한 톤</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>순복 (SoonBok)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="azure_ko_soonbok.mp3" data-label="듣기" disabled title="Azure API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>여성</td><td>따뜻하고 편안한 톤</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="ko"><td>Azure AI</td><td>한국어</td><td><strong>유진 (YuJin)</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="azure_ko_yujin.mp3" data-label="듣기" disabled title="Azure API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>여성</td><td>자연스러운 대화·낭독 톤</td><td>필요</td></tr>
+            <tr data-engine="azure" data-lang="en"><td>Azure AI</td><td>영어</td><td><strong>Aria · Andrew · Jenny · Guy</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="edge_en_aria.mp3" data-label="Aria">▶ Aria</button><button type="button" class="play-btn" data-sample="edge_en_andrew.mp3" data-label="Andrew">▶ Andrew</button><button type="button" class="play-btn" data-sample="edge_en_jenny.mp3" data-label="Jenny">▶ Jenny</button><button type="button" class="play-btn" data-sample="edge_en_guy.mp3" data-label="Guy">▶ Guy</button></div></td><td>여/남</td><td>자연스러운 영어 4성우 (학술·방송 톤)</td><td>필요</td></tr>
 
             <!-- Google Cloud -->
-            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>Neural2 A / B</strong></td><td>여성</td><td>A: 차분한 톤 · B: 밝은 톤 (월 100만 자 무료)</td><td>필요</td></tr>
-            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>Neural2 C</strong></td><td>남성</td><td>아나운서처럼 정돈된 톤 (월 100만 자 무료)</td><td>필요</td></tr>
-            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>WaveNet A~D</strong></td><td>여2/남2</td><td>월 400만 자 무료 · 대량 논문 다독에 유리</td><td>필요</td></tr>
-            <tr data-engine="google" data-lang="en"><td>Google Cloud</td><td>영어</td><td><strong>Neural2 F/D · WaveNet F/D</strong></td><td>여/남</td><td>미국식 영어 4성우</td><td>필요</td></tr>
+            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>Neural2 A / B</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="google_ko_neural2_a.mp3" data-label="A" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button><button type="button" class="play-btn" data-sample="google_ko_neural2_b.mp3" data-label="B" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>여성</td><td>A: 차분한 톤 · B: 밝은 톤 (월 100만 자 무료)</td><td>필요</td></tr>
+            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>Neural2 C</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="google_ko_neural2_c.mp3" data-label="C" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>남성</td><td>아나운서처럼 정돈된 톤 (월 100만 자 무료)</td><td>필요</td></tr>
+            <tr data-engine="google" data-lang="ko"><td>Google Cloud</td><td>한국어</td><td><strong>WaveNet A~D</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="google_ko_wavenet_a.mp3" data-label="A" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button><button type="button" class="play-btn" data-sample="google_ko_wavenet_b.mp3" data-label="B" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button><button type="button" class="play-btn" data-sample="google_ko_wavenet_c.mp3" data-label="C" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button><button type="button" class="play-btn" data-sample="google_ko_wavenet_d.mp3" data-label="D" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>여2/남2</td><td>월 400만 자 무료 · 대량 논문 다독에 유리</td><td>필요</td></tr>
+            <tr data-engine="google" data-lang="en"><td>Google Cloud</td><td>영어</td><td><strong>Neural2 F/D · WaveNet F/D</strong></td><td><div class="preview-cell"><button type="button" class="play-btn" data-sample="google_en_neural2_f.mp3" data-label="N2-F" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button><button type="button" class="play-btn" data-sample="google_en_neural2_d.mp3" data-label="N2-D" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button><button type="button" class="play-btn" data-sample="google_en_wavenet_f.mp3" data-label="WN-F" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button><button type="button" class="play-btn" data-sample="google_en_wavenet_d.mp3" data-label="WN-D" disabled title="Google Cloud API 키로 샘플 생성 후 활성화됩니다">준비 중</button></div></td><td>여/남</td><td>미국식 영어 4성우</td><td>필요</td></tr>
           </tbody>
         </table>
       </div>
+      <div id="play-status" class="play-status" role="status" aria-live="polite"></div>
     </section>
 
     <section>
@@ -357,10 +405,34 @@
   </main>
 
   <script>
-    (function initVoiceFilters() {
+    (function initVoicePage() {
       let currentEngine = "all";
       let currentLang = "all";
       const rows = document.querySelectorAll("#voice-table tbody tr");
+      const statusEl = document.getElementById("play-status");
+
+      let activeAudio = null;
+      let activeBtn = null;
+
+      function resetBtn(btn) {
+        if (!btn) return;
+        btn.classList.remove("loading", "playing");
+        const label = btn.dataset.label || "듣기";
+        btn.textContent = "▶ " + label;
+      }
+
+      function stopPlayback() {
+        if (activeAudio) {
+          activeAudio.pause();
+          activeAudio.currentTime = 0;
+          activeAudio = null;
+        }
+        if (activeBtn) {
+          resetBtn(activeBtn);
+          activeBtn = null;
+        }
+        if (statusEl) statusEl.textContent = "";
+      }
 
       function applyFilters() {
         rows.forEach(row => {
@@ -368,7 +440,11 @@
           const langs = (row.dataset.lang || "").split(" ");
           const matchEng = currentEngine === "all" || eng === currentEngine;
           const matchLang = currentLang === "all" || langs.includes(currentLang);
-          row.style.display = (matchEng && matchLang) ? "" : "none";
+          const visible = matchEng && matchLang;
+          row.style.display = visible ? "" : "none";
+          if (!visible && activeBtn && row.contains(activeBtn)) {
+            stopPlayback();
+          }
         });
       }
 
@@ -387,6 +463,49 @@
           btn.classList.add("active");
           currentLang = btn.dataset.lang;
           applyFilters();
+        });
+      });
+
+      document.querySelectorAll(".play-btn[data-sample]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          if (btn.disabled) return;
+          if (activeBtn === btn) {
+            stopPlayback();
+            return;
+          }
+          stopPlayback();
+          const sampleFile = btn.dataset.sample;
+          const audio = new Audio("assets/voice-samples/" + sampleFile);
+          activeAudio = audio;
+          activeBtn = btn;
+          btn.classList.add("loading");
+          btn.textContent = "… 불러오는 중";
+
+          audio.addEventListener("playing", () => {
+            if (activeBtn !== btn) return;
+            btn.classList.remove("loading");
+            btn.classList.add("playing");
+            btn.textContent = "■ 정지";
+            if (statusEl) statusEl.textContent = "";
+          });
+
+          audio.addEventListener("ended", () => {
+            if (activeBtn === btn) stopPlayback();
+          });
+
+          audio.addEventListener("error", () => {
+            if (activeBtn === btn) {
+              stopPlayback();
+              if (statusEl) statusEl.textContent = "오디오 샘플을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+            }
+          });
+
+          audio.play().catch(() => {
+            if (activeBtn === btn) {
+              stopPlayback();
+              if (statusEl) statusEl.textContent = "브라우저에서 오디오 재생이 차단되었습니다. 버튼을 다시 눌러 주세요.";
+            }
+          });
         });
       });
     })();
