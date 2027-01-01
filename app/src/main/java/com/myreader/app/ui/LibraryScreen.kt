@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -61,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myreader.app.data.DocumentEntity
+import com.myreader.app.data.ReadingStatsCalculator
+import com.myreader.app.data.ReadingStatsSummary
 import com.myreader.app.model.DocumentFormat
 import com.myreader.app.model.ReaderThemeMode
 import com.myreader.app.ui.theme.LocalReaderPalette
@@ -77,6 +81,7 @@ fun LibraryScreen(
     errorMessage: String?,
     currentVersionName: String,
     updateState: UpdateUiState,
+    readingStats: ReadingStatsSummary,
     onImportUri: (android.net.Uri) -> Unit,
     onOpenDocument: (DocumentEntity) -> Unit,
     onDeleteDocument: (DocumentEntity) -> Unit,
@@ -84,6 +89,7 @@ fun LibraryScreen(
     onDismissError: () -> Unit,
     onCheckUpdate: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
+    onOpenReadingStats: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val palette = LocalReaderPalette.current
@@ -146,6 +152,24 @@ fun LibraryScreen(
                         }
                     }
                     Surface(
+                        onClick = onOpenReadingStats,
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.surface,
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.BarChart,
+                                contentDescription = "독서 기록",
+                                tint = palette.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Surface(
                         onClick = onOpenSettings,
                         shape = RoundedCornerShape(16.dp),
                         color = palette.surface,
@@ -202,6 +226,12 @@ fun LibraryScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    item(key = "reading_stats_strip") {
+                        ReadingStatsSummaryStrip(
+                            summary = readingStats,
+                            onClick = onOpenReadingStats
+                        )
+                    }
                     if (updateState is UpdateUiState.Available) {
                         item(key = "update_banner") {
                             UpdateAvailableBanner(
@@ -271,6 +301,70 @@ fun LibraryScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReadingStatsSummaryStrip(
+    summary: ReadingStatsSummary,
+    onClick: () -> Unit
+) {
+    val palette = LocalReaderPalette.current
+    val hasToday = summary.todayDurationSeconds > 0L || summary.todaySentenceCount > 0
+    val summaryText = when {
+        hasToday && summary.currentStreakDays > 0 ->
+            "🔥 ${summary.currentStreakDays}일 연속 · 오늘 ${ReadingStatsCalculator.formatDurationKo(summary.todayDurationSeconds)} (${summary.todaySentenceCount}문장)"
+        hasToday ->
+            "오늘 ${ReadingStatsCalculator.formatDurationKo(summary.todayDurationSeconds)} (${summary.todaySentenceCount}문장)"
+        summary.currentStreakDays > 0 ->
+            "🔥 ${summary.currentStreakDays}일 연속 독서 중 · 오늘도 이어가기"
+        else ->
+            "오늘의 독서를 시작해 보세요"
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = palette.surfaceElevated,
+        border = BorderStroke(1.dp, palette.divider),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.BarChart,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = summaryText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "기록",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.accent
+            )
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

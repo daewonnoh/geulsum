@@ -3,6 +3,7 @@ package com.myreader.app.ui
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,9 @@ import com.myreader.app.data.DocumentRepository
 import com.myreader.app.data.MarkdownExporter
 import com.myreader.app.data.NoteExportFormat
 import com.myreader.app.data.PronunciationRuleEntity
+import com.myreader.app.data.ReadingLogEntity
+import com.myreader.app.data.ReadingStatsCalculator
+import com.myreader.app.data.ReadingStatsSummary
 import com.myreader.app.data.SettingsRepository
 import com.myreader.app.model.AnnotationItem
 import com.myreader.app.model.CropMargins
@@ -52,11 +56,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.LocalDate
 
 data class ReaderUiState(
     val isLoadingDocument: Boolean = false,
@@ -67,6 +73,7 @@ data class ReaderUiState(
     val errorMessage: String? = null,
     val showSettingsSheet: Boolean = false,
     val showAnnotationsSheet: Boolean = false,
+    val showReadingStatsScreen: Boolean = false,
     val viewMode: ReaderViewMode = ReaderViewMode.REFLOW,
     val isCropEditMode: Boolean = false,
     val noteTargetSegment: SpeechSegment? = null,
@@ -81,8 +88,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val pronunciationDao = db.pronunciationRuleDao()
     private val annotationDao = db.annotationDao()
     private val cropDao = db.documentCropDao()
+    private val readingLogDao = db.readingLogDao()
     private val voiceMemoManager = VoiceMemoManager(application)
     private val appUpdateManager = AppUpdateManager(application)
+
+    val readingStats: StateFlow<ReadingStatsSummary> = readingLogDao.observeAll()
+        .map { logs -> ReadingStatsCalculator.calculate(logs) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReadingStatsSummary())
+
+    private var activePlayStartElapsedMs: Long? = null
+    private var activePlayDocId: String? = null
+    private var activePlayDocTitle: String? = null
+    private var activePlayDocFormat: String? = null
+    private var lastTrackedSegIndex: Int = -1
+    private var pendingSentenceDelta: Int = 0
 
     val currentVersionName: String = appUpdateManager.currentVersionName
 
@@ -211,7 +230,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var lastServicePlayingState = false
             playbackState.collect { pb ->
-                val docTitle = _readerState.value.openDocument?.title ?: "글숨"
+                val openDoc = _readerState.value.openDocument
+                val docTitle = openDoc?.title ?: "글숨"
                 val seg = _readerState.value.segments.getOrNull(pb.currentSegmentIndex)
                 val subtitle = seg?.displayText?.take(45) ?: "논문 낭독 준비"
                 ReaderMediaBridge.updateState(docTitle, subtitle, pb.isPlaying)
@@ -219,6 +239,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ReaderMediaBridge.startServiceIfNeeded(getApplication())
                 }
                 lastServicePlayingState = pb.isPlaying
+
+                // 실제 낭독 시간 및 문장 수 자동 집계
+                if (pb.isPlaying && openDoc != null) {
+                    if (activePlayDocId != null && activePlayDocId != openDoc.id) {
+                        flushReadingLog()
+                    }
+                    if (activePlayStartElapsedMs == null) {
+                        activePlayStartElapsedMs = SystemClock.elapsedRealtime()
+                        activePlayDocId = openDoc.id
+                        activePlayDocTitle = openDoc.title
+                        activePlayDocFormat = openDoc.format.name
+                        lastTrackedSegIndex = pb.currentSegmentIndex
+                    } else if (pb.currentSegmentIndex != lastTrackedSegIndex) {
+                        if (lastTrackedSegIndex >= 0 && pb.currentSegmentIndex > lastTrackedSegIndex) {
+                            pendingSentenceDelta += 1
+                        }
+                        lastTrackedSegIndex = pb.currentSegmentIndex
+                    }
+                } else {
+                    flushReadingLog()
+                }
+            }
+        }
+
+        // 재생 중 15초마다 독서 기록을 안전하게 DB에 반영
+        viewModelScope.launch {
+            while (true) {
+                delay(15_000L)
+                if (activePlayStartElapsedMs != null) {
+                    flushReadingLog(keepTracking = true)
+                }
             }
         }
 
@@ -308,6 +359,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeDocument() {
+        flushReadingLog()
         ttsManager.pause()
         voiceMemoManager.stopPlayback()
         _readerState.update {
@@ -320,6 +372,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isCropEditMode = false,
                 noteTargetSegment = null
             )
+        }
+    }
+
+    fun openReadingStats() {
+        flushReadingLog(keepTracking = activePlayStartElapsedMs != null)
+        _readerState.update { it.copy(showReadingStatsScreen = true) }
+    }
+
+    fun closeReadingStats() {
+        _readerState.update { it.copy(showReadingStatsScreen = false) }
+    }
+
+    private fun flushReadingLog(keepTracking: Boolean = false) {
+        val startMs = activePlayStartElapsedMs
+        val docId = activePlayDocId
+        val docTitle = activePlayDocTitle
+        val docFormat = activePlayDocFormat
+        val sentences = pendingSentenceDelta
+
+        val now = SystemClock.elapsedRealtime()
+        val elapsedSec = if (startMs != null) ((now - startMs) / 1000L).coerceAtLeast(0L) else 0L
+
+        if (keepTracking && startMs != null) {
+            activePlayStartElapsedMs = now
+        } else {
+            activePlayStartElapsedMs = null
+            activePlayDocId = null
+            activePlayDocTitle = null
+            activePlayDocFormat = null
+            lastTrackedSegIndex = -1
+        }
+        pendingSentenceDelta = 0
+
+        if (docId == null || docTitle == null || docFormat == null) return
+        if (elapsedSec <= 0L && sentences <= 0) return
+
+        val dateKey = ReadingStatsCalculator.formatDateKey(LocalDate.now())
+        viewModelScope.launch {
+            val existing = readingLogDao.getLog(dateKey, docId)
+            val updated = if (existing == null) {
+                ReadingLogEntity(
+                    dateKey = dateKey,
+                    documentId = docId,
+                    documentTitle = docTitle,
+                    documentFormat = docFormat,
+                    durationSeconds = elapsedSec,
+                    sentenceCount = sentences,
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+            } else {
+                existing.copy(
+                    documentTitle = docTitle,
+                    documentFormat = docFormat,
+                    durationSeconds = existing.durationSeconds + elapsedSec,
+                    sentenceCount = existing.sentenceCount + sentences,
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+            }
+            readingLogDao.upsert(updated)
         }
     }
 
@@ -871,6 +982,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        flushReadingLog()
         super.onCleared()
         voiceMemoManager.release()
         // 백그라운드/화면 꺼짐 중 Activity 회수에도 낭독이 계속되도록 ttsManager는 Application 수명주기로 유지

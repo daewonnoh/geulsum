@@ -47,3 +47,17 @@ data class DocumentCropEntity(
     val right: Float = 1f,
     val bottom: Float = 1f
 )
+
+@Entity(
+    tableName = "reading_logs",
+    primaryKeys = ["dateKey", "documentId"]
+)
+data class ReadingLogEntity(
+    val dateKey: String,
+    val documentId: String,
+    val documentTitle: String,
+    val documentFormat: String,
+    val durationSeconds: Long = 0L,
+    val sentenceCount: Int = 0,
+    val updatedAtEpochMs: Long = System.currentTimeMillis()
+)

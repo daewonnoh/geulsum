@@ -27,6 +27,7 @@ import com.myreader.app.ui.LibraryScreen
 import com.myreader.app.ui.MainViewModel
 import com.myreader.app.ui.OnboardingScreen
 import com.myreader.app.ui.ReaderScreen
+import com.myreader.app.ui.ReadingStatsScreen
 import com.myreader.app.ui.SettingsBottomSheet
 import com.myreader.app.ui.theme.GeulsumTheme
 
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
             val supertonicModelState by vm.supertonicModelState.collectAsState()
             val supertonic2ModelState by vm.supertonic2ModelState.collectAsState()
             val hasSeenOnboarding by vm.hasSeenOnboarding.collectAsState()
+            val readingStats by vm.readingStats.collectAsState()
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
@@ -80,6 +82,12 @@ class MainActivity : ComponentActivity() {
                         themeMode = themeMode,
                         onFinish = vm::completeOnboarding
                     )
+                } else if (readerState.showReadingStatsScreen) {
+                    BackHandler { vm.closeReadingStats() }
+                    ReadingStatsScreen(
+                        summary = readingStats,
+                        onBack = vm::closeReadingStats
+                    )
                 } else if (openDoc == null) {
                     LibraryScreen(
                         documents = documents,
@@ -89,6 +97,7 @@ class MainActivity : ComponentActivity() {
                         errorMessage = readerState.errorMessage,
                         currentVersionName = vm.currentVersionName,
                         updateState = updateState,
+                        readingStats = readingStats,
                         onImportUri = vm::importDocument,
                         onOpenDocument = vm::openDocument,
                         onDeleteDocument = vm::deleteDocument,
@@ -96,6 +105,7 @@ class MainActivity : ComponentActivity() {
                         onDismissError = vm::clearMessages,
                         onCheckUpdate = { vm.checkForUpdates(manual = true) },
                         onOpenUpdateDialog = vm::openUpdateDialog,
+                        onOpenReadingStats = vm::openReadingStats,
                         onOpenSettings = { vm.setShowSettingsSheet(true) }
                     )
                 } else {

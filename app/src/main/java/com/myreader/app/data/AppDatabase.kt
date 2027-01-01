@@ -9,6 +9,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -71,14 +73,27 @@ interface DocumentCropDao {
     suspend fun upsert(entity: DocumentCropEntity)
 }
 
+@Dao
+interface ReadingLogDao {
+    @Query("SELECT * FROM reading_logs ORDER BY dateKey DESC, updatedAtEpochMs DESC")
+    fun observeAll(): Flow<List<ReadingLogEntity>>
+
+    @Query("SELECT * FROM reading_logs WHERE dateKey = :dateKey AND documentId = :documentId LIMIT 1")
+    suspend fun getLog(dateKey: String, documentId: String): ReadingLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: ReadingLogEntity)
+}
+
 @Database(
     entities = [
         DocumentEntity::class,
         PronunciationRuleEntity::class,
         AnnotationEntity::class,
-        DocumentCropEntity::class
+        DocumentCropEntity::class,
+        ReadingLogEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -86,10 +101,30 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun pronunciationRuleDao(): PronunciationRuleDao
     abstract fun annotationDao(): AnnotationDao
     abstract fun documentCropDao(): DocumentCropDao
+    abstract fun readingLogDao(): ReadingLogDao
 
     companion object {
         @Volatile
         private var INSTANCE: AppDatabase? = null
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `reading_logs` (
+                        `dateKey` TEXT NOT NULL,
+                        `documentId` TEXT NOT NULL,
+                        `documentTitle` TEXT NOT NULL,
+                        `documentFormat` TEXT NOT NULL,
+                        `durationSeconds` INTEGER NOT NULL,
+                        `sentenceCount` INTEGER NOT NULL,
+                        `updatedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`dateKey`, `documentId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
 
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -97,7 +132,10 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "myreader.db"
-                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_2_3)
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }
