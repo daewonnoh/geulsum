@@ -475,7 +475,7 @@
           }
           stopPlayback();
           const sampleFile = btn.dataset.sample;
-          const audio = new Audio("assets/voice-samples/" + sampleFile);
+          const audio = new Audio("assets/voice-samples/" + sampleFile + "?v=2");
           activeAudio = audio;
           activeBtn = btn;
           btn.classList.add("loading");

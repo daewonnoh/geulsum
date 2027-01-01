@@ -22,7 +22,8 @@ OUT_DIR = Path(__file__).resolve().parent.parent / "docs" / "assets" / "voice-sa
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 SAMPLE_KO = "글숨은 긴 논문과 전자책을 자연스러운 목소리로 읽어 주는 앱입니다. 오늘도 눈의 피로를 덜고 편하게 들어 보세요."
-SAMPLE_EN = "Geulsum reads long academic papers aloud with natural voices, helping you listen comfortably anywhere."
+# 영어 TTS가 'Geulsum'의 'Ge'를 soft G('줄숨')로 읽는 문제를 막기 위해 합성용 발음 표기 사용
+SAMPLE_EN = "Guhl-soom reads long academic papers aloud with natural voices, helping you listen comfortably anywhere."
 
 EDGE_VOICES = [
     ("edge_ko_sunhi.mp3", "ko-KR-SunHiNeural", SAMPLE_KO),

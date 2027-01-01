@@ -17,7 +17,8 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const SAMPLE_KO = '글숨은 긴 논문과 전자책을 자연스러운 목소리로 읽어 주는 앱입니다. 오늘도 눈의 피로를 덜고 편하게 들어 보세요.';
 const SAMPLE_MIX = '글숨은 긴 PDF 논문과 전자책을 자연스러운 AI 목소리로 읽어 주는 앱입니다. 오늘도 편하게 들어 보세요.';
-const SAMPLE_EN = 'Geulsum reads long academic papers aloud with natural voices, helping you listen comfortably anywhere.';
+// 영어 TTS가 'Geulsum'의 'Ge'를 soft G('줄숨')로 읽는 문제를 막기 위해 합성용 발음 표기 사용
+const SAMPLE_EN = 'Guhl-soom reads long academic papers aloud with natural voices, helping you listen comfortably anywhere.';
 
 const VOICES = ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'];
 const DEFAULT_FLOW_STEPS = 5;
@@ -237,6 +238,7 @@ async function main() {
     console.log(`[Supertonic 3] ${path.basename(outM4aPath)} (${kb} KB)`);
   }
 
+  const onlyEn = process.argv.includes('--only-en');
   for (const voiceId of VOICES) {
     const root = JSON.parse(fs.readFileSync(path.join(modelDir, `voice_styles/${voiceId}.json`), 'utf-8'));
     const style = {
@@ -246,11 +248,13 @@ async function main() {
       dpData: new Float32Array(flattenNestedNumbers(root.style_dp.data)),
     };
     const vLower = voiceId.toLowerCase();
-    await synthesizeToM4a(SAMPLE_KO, 'ko', style, path.join(OUT_DIR, `st3_${vLower}_ko.m4a`));
-    await synthesizeToM4a(SAMPLE_MIX, 'ko', style, path.join(OUT_DIR, `st3_${vLower}_mix.m4a`));
+    if (!onlyEn) {
+      await synthesizeToM4a(SAMPLE_KO, 'ko', style, path.join(OUT_DIR, `st3_${vLower}_ko.m4a`));
+      await synthesizeToM4a(SAMPLE_MIX, 'ko', style, path.join(OUT_DIR, `st3_${vLower}_mix.m4a`));
+    }
     await synthesizeToM4a(SAMPLE_EN, 'en', style, path.join(OUT_DIR, `st3_${vLower}_en.m4a`));
   }
-  console.log('Supertonic 3 30개 샘플 생성 완료!');
+  console.log(onlyEn ? 'Supertonic 3 영어 10개 샘플 재생성 완료!' : 'Supertonic 3 30개 샘플 생성 완료!');
 }
 
 main().catch((err) => {
