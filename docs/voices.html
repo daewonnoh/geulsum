@@ -20,7 +20,7 @@
       --border: #e2d8c5;
     }
     @media (prefers-color-scheme: dark) {
-      :root {
+      :root:not([data-theme="light"]) {
         --bg: #0d1025;
         --surface: #151a36;
         --surface-2: #1d2447;
@@ -30,6 +30,16 @@
         --accent-2: #6366f1;
         --border: #28315e;
       }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0d1025;
+      --surface: #151a36;
+      --surface-2: #1d2447;
+      --ink: #eef2ff;
+      --muted: #a5b4fc;
+      --accent: #818cf8;
+      --accent-2: #6366f1;
+      --border: #28315e;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -44,9 +54,15 @@
     .nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; color: var(--ink); text-decoration: none; }
     .brand-icon { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; border: 1px solid var(--border); }
-    .nav-links { display: flex; gap: 16px; font-size: 0.9rem; flex-wrap: wrap; }
+    .nav-links { display: flex; align-items: center; gap: 16px; font-size: 0.9rem; flex-wrap: wrap; }
     .nav-links a { color: var(--muted); text-decoration: none; font-weight: 600; }
     .nav-links a:hover, .nav-links a.active { color: var(--accent); }
+    .theme-toggle {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--ink); cursor: pointer; font-size: 0.95rem;
+    }
 
     .page-hero { padding: 42px 0 26px; }
     .badge {
@@ -179,6 +195,7 @@
         <a href="index.html#install">설치 안내</a>
         <a href="guide.html">사용 가이드</a>
         <a href="voices.html" class="active">성우 가이드</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="테마 전환" title="라이트 / 다크 테마 전환">🌙</button>
       </nav>
     </div>
   </header>
@@ -508,6 +525,35 @@
             }
           });
         });
+      });
+    })();
+
+    (function initThemeToggle() {
+      const KEY = "geulsum_home_theme";
+      const root = document.documentElement;
+      const btn = document.getElementById("theme-toggle");
+      if (!btn) return;
+      const isDarkNow = () => {
+        const saved = root.getAttribute("data-theme");
+        if (saved === "dark") return true;
+        if (saved === "light") return false;
+        return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      };
+      const syncIcon = () => {
+        const dark = isDarkNow();
+        btn.textContent = dark ? "☀️" : "🌙";
+        btn.title = dark ? "페이퍼(라이트) 테마로 전환" : "다크 테마로 전환";
+      };
+      try {
+        const stored = localStorage.getItem(KEY);
+        if (stored === "dark" || stored === "light") root.setAttribute("data-theme", stored);
+      } catch (_) {}
+      syncIcon();
+      btn.addEventListener("click", () => {
+        const next = isDarkNow() ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        try { localStorage.setItem(KEY, next); } catch (_) {}
+        syncIcon();
       });
     })();
   </script>
