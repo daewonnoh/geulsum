@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
                         voiceMemoState = voiceMemoState,
                         noteTargetSegment = readerState.noteTargetSegment,
                         fontSizeSp = fontSizeSp,
+                        onChangeFontSize = vm::setFontSizeSp,
                         onBack = vm::closeDocument,
                         onTogglePlayPause = vm::togglePlayPause,
                         onPlayFromSegment = vm::playFromSegment,

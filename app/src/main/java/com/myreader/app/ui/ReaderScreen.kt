@@ -1,5 +1,8 @@
 package com.myreader.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,6 +12,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,6 +90,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,6 +141,7 @@ fun ReaderScreen(
     voiceMemoState: VoiceMemoState,
     noteTargetSegment: SpeechSegment?,
     fontSizeSp: Float,
+    onChangeFontSize: (Float) -> Unit,
     onBack: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onPlayFromSegment: (Int) -> Unit,
@@ -643,45 +651,109 @@ fun ReaderScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        LazyColumn(
-                            state = listState,
-                            contentPadding = PaddingValues(
-                                start = if (themeMode == ReaderThemeMode.SEPIA) 22.dp else 18.dp,
-                                end = if (themeMode == ReaderThemeMode.SEPIA) 22.dp else 18.dp,
-                                top = 8.dp,
-                                bottom = 28.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            item(key = "reader_hint") {
-                                Text(
-                                    text = "더블탭: 바로 듣기 · 길게 누르기: 메모/AI 질문 · 총 ${segments.size}문장 · 각주 ${document.footnotes.size}개",
-                                    fontSize = 12.sp,
-                                    color = palette.mutedInk,
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                )
-                            }
+                        val latestFontSize by rememberUpdatedState(fontSizeSp)
+                        val latestOnChangeFontSize by rememberUpdatedState(onChangeFontSize)
+                        var showFontSizeBadge by remember { mutableStateOf(false) }
+                        var badgeToken by remember { mutableStateOf(0) }
 
-                            itemsIndexed(document.paragraphs, key = { _, para -> "para_${para.index}" }) { _, para ->
-                                val paraSegmentsWithIdx = remember(segments, para.index) {
-                                    segments.mapIndexedNotNull { idx, seg ->
-                                        if (seg.paragraphIndex == para.index && !seg.isFootnote) idx to seg else null
+                        LaunchedEffect(badgeToken) {
+                            if (badgeToken > 0) {
+                                showFontSizeBadge = true
+                                kotlinx.coroutines.delay(1100L)
+                                showFontSizeBadge = false
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        var currentSize = latestFontSize
+                                        var didPinch = false
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            val pressedCount = event.changes.count { it.pressed }
+                                            if (pressedCount >= 2) {
+                                                val zoom = event.calculateZoom()
+                                                if (kotlin.math.abs(zoom - 1f) > 0.005f) {
+                                                    didPinch = true
+                                                    currentSize = (currentSize * zoom).coerceIn(13f, 32f)
+                                                    latestOnChangeFontSize(currentSize)
+                                                    badgeToken++
+                                                }
+                                                event.changes.forEach { it.consume() }
+                                            } else if (didPinch) {
+                                                event.changes.forEach { it.consume() }
+                                            }
+                                        } while (event.changes.any { it.pressed })
                                     }
                                 }
-                                val paraAnnotations = remember(annotations, para.index) {
-                                    annotations.filter { it.paragraphIndex == para.index }
+                        ) {
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(
+                                    start = if (themeMode == ReaderThemeMode.SEPIA) 22.dp else 18.dp,
+                                    end = if (themeMode == ReaderThemeMode.SEPIA) 22.dp else 18.dp,
+                                    top = 8.dp,
+                                    bottom = 28.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                item(key = "reader_hint") {
+                                    Text(
+                                        text = "더블탭: 바로 듣기 · 길게 누르기: 메모/AI 질문 · 두 손가락: 글자 크기 · 총 ${segments.size}문장",
+                                        fontSize = 12.sp,
+                                        color = palette.mutedInk,
+                                        modifier = Modifier.padding(bottom = 6.dp)
+                                    )
                                 }
-                                ParagraphRow(
-                                    paragraph = para,
-                                    paraSegmentsWithIdx = paraSegmentsWithIdx,
-                                    currentSegment = currentSegment,
-                                    paraAnnotations = paraAnnotations,
-                                    fontSizeSp = fontSizeSp,
-                                    onDoubleTapSegment = onPlayFromSegment,
-                                    onLongPressSegment = onLongPressSegment,
-                                    onFootnoteChipClick = onFootnoteChipClick
-                                )
+
+                                itemsIndexed(document.paragraphs, key = { _, para -> "para_${para.index}" }) { _, para ->
+                                    val paraSegmentsWithIdx = remember(segments, para.index) {
+                                        segments.mapIndexedNotNull { idx, seg ->
+                                            if (seg.paragraphIndex == para.index && !seg.isFootnote) idx to seg else null
+                                        }
+                                    }
+                                    val paraAnnotations = remember(annotations, para.index) {
+                                        annotations.filter { it.paragraphIndex == para.index }
+                                    }
+                                    ParagraphRow(
+                                        paragraph = para,
+                                        paraSegmentsWithIdx = paraSegmentsWithIdx,
+                                        currentSegment = currentSegment,
+                                        paraAnnotations = paraAnnotations,
+                                        fontSizeSp = fontSizeSp,
+                                        onDoubleTapSegment = onPlayFromSegment,
+                                        onLongPressSegment = onLongPressSegment,
+                                        onFootnoteChipClick = onFootnoteChipClick
+                                    )
+                                }
+                            }
+
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showFontSizeBadge,
+                                enter = fadeIn(),
+                                exit = fadeOut(),
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = palette.ink.copy(alpha = 0.82f),
+                                    shadowElevation = 4.dp
+                                ) {
+                                    Text(
+                                        text = "글자 크기 ${kotlin.math.round(fontSizeSp).toInt()}pt",
+                                        color = palette.background,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }

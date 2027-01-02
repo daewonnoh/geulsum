@@ -92,7 +92,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun setFontSizeSp(size: Float) {
-        val clamped = size.coerceIn(13f, 26f)
+        val clamped = size.coerceIn(13f, 32f)
         _fontSizeSp.value = clamped
         prefs.edit().putFloat(KEY_FONT_SIZE, clamped).apply()
     }
