@@ -158,13 +158,15 @@ export const SUPERTONIC_VOICES: SupertonicVoiceInfo[] = [
   { id: 'M5', label: 'M5 (남성 · 안정적 내레이션)', gender: 'M' },
 ];
 
-export type HighlightColor = 'YELLOW' | 'GREEN' | 'BLUE' | 'PINK';
+export type HighlightColor = 'YELLOW' | 'GREEN' | 'BLUE' | 'PINK' | 'ORANGE' | 'RED';
 
 export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
   YELLOW: '#FDE047',
   GREEN: '#86EFAC',
   BLUE: '#93C5FD',
   PINK: '#F9A8D4',
+  ORANGE: '#FDBA74',
+  RED: '#FCA5A5',
 };
 
 export const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
@@ -172,6 +174,8 @@ export const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
   GREEN: '초록',
   BLUE: '파랑',
   PINK: '분홍',
+  ORANGE: '주황',
+  RED: '빨강',
 };
 
 export interface AnnotationItem {

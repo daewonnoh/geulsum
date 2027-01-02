@@ -958,7 +958,7 @@ export default function App() {
 
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    {(['YELLOW', 'GREEN', 'BLUE', 'PINK'] as HighlightColor[]).map((c) => (
+                    {(['YELLOW', 'GREEN', 'BLUE', 'PINK', 'ORANGE', 'RED'] as HighlightColor[]).map((c) => (
                       <button
                         key={c}
                         type="button"
@@ -1420,8 +1420,8 @@ export default function App() {
                 AI에 질문
               </button>
             </div>
-            <div className="mb-2.5 flex items-center gap-2">
-              {(['YELLOW', 'GREEN', 'BLUE', 'PINK'] as HighlightColor[]).map((c) => {
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              {(['YELLOW', 'GREEN', 'BLUE', 'PINK', 'ORANGE', 'RED'] as HighlightColor[]).map((c) => {
                 const active = contextColor === c;
                 return (
                   <button

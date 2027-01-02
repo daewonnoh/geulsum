@@ -49,7 +49,9 @@ enum class HighlightColor(val labelKo: String, val hex: Long) {
     YELLOW("노랑", 0xFFFDE047),
     GREEN("초록", 0xFF86EFAC),
     BLUE("파랑", 0xFF93C5FD),
-    PINK("분홍", 0xFFF9A8D4)
+    PINK("분홍", 0xFFF9A8D4),
+    ORANGE("주황", 0xFFFDBA74),
+    RED("빨강", 0xFFFCA5A5)
 }
 
 @Serializable
