@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>사용 가이드 · 매뉴얼 · 글숨 (Geulsum)</title>
+  <meta name="description" content="글숨(Geulsum) 공식 사용 안내서. 3분 빠른 시작, 학술 논문 각주·필터 설정, AI 낭독용 MD·DOCX 변환 프롬프트, 무료 클라우드 API 키 연동, FAQ를 한눈에 확인하세요." />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <script defer src="https://cloud.umami.is/script.js" data-website-id="f691455b-047b-48a1-94dd-9602e68ff299"></script>
+  <style>
+    :root {
+      --bg: #f6f1e7;
+      --surface: #fffdf9;
+      --surface-2: #efe7d8;
+      --ink: #1e2433;
+      --muted: #5a6275;
+      --accent: #3730a3;
+      --accent-2: #4f46e5;
+      --border: #e2d8c5;
+      --ok: #059669;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0d1025;
+        --surface: #151a36;
+        --surface-2: #1d2447;
+        --ink: #eef2ff;
+        --muted: #a5b4fc;
+        --accent: #818cf8;
+        --accent-2: #6366f1;
+        --border: #28315e;
+        --ok: #34d399;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0d1025;
+      --surface: #151a36;
+      --surface-2: #1d2447;
+      --ink: #eef2ff;
+      --muted: #a5b4fc;
+      --accent: #818cf8;
+      --accent-2: #6366f1;
+      --border: #28315e;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+
+    header { padding: 20px 0; border-bottom: 1px solid var(--border); }
+    .nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; color: var(--ink); text-decoration: none; }
+    .brand-icon { width: 32px; height: 32px; border-radius: 9px; object-fit: cover; border: 1px solid var(--border); }
+    .nav-links { display: flex; align-items: center; gap: 16px; font-size: 0.9rem; flex-wrap: wrap; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-weight: 600; }
+    .nav-links a:hover, .nav-links a.active { color: var(--accent); }
+    .theme-toggle {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--ink); cursor: pointer; font-size: 0.95rem;
+    }
+
+    .page-hero { padding: 42px 0 22px; }
+    .badge {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--accent); font-size: 0.8rem; font-weight: 700; margin-bottom: 12px;
+    }
+    .page-hero h1 { font-size: clamp(1.75rem, 4vw, 2.35rem); font-weight: 800; margin-bottom: 10px; letter-spacing: -0.02em; }
+    .page-hero p { color: var(--muted); max-width: 720px; font-size: 0.98rem; }
+
+    /* 검색 및 빠른 목차 */
+    .search-wrap {
+      margin-top: 22px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      max-width: 560px;
+    }
+    .search-input {
+      flex: 1;
+      padding: 11px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.94rem;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent-2); }
+    .search-clear {
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+    }
+    .search-status {
+      margin-top: 8px;
+      font-size: 0.84rem;
+      color: var(--accent);
+      min-height: 1.2em;
+    }
+
+    .toc-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 14px 0 6px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .toc-chip {
+      flex-shrink: 0;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 700;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .toc-chip:hover { border-color: var(--accent-2); color: var(--accent); }
+    .toc-chip.highlight { background: var(--surface-2); border-color: var(--accent); color: var(--accent); }
+
+    section { padding: 28px 0; scroll-margin-top: 16px; }
+    .section-title { font-size: 1.35rem; font-weight: 800; margin-bottom: 6px; }
+    .section-desc { color: var(--muted); font-size: 0.92rem; margin-bottom: 18px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+    }
+    .card h3 { font-size: 1.02rem; font-weight: 800; margin-bottom: 8px; }
+    .card p, .card li { font-size: 0.89rem; color: var(--muted); }
+    .card strong { color: var(--ink); }
+    .card ul, .card ol { padding-left: 18px; display: grid; gap: 6px; margin-top: 6px; }
+    .pill {
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.74rem; font-weight: 700; background: var(--surface-2); color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .pill.ok { background: rgba(16, 185, 129, 0.14); color: var(--ok); }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84em;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--ink);
+    }
+
+    .note-box {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      font-size: 0.88rem;
+      color: var(--ink);
+    }
+
+    /* AI 프롬프트 박스 */
+    .prompt-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+    }
+    .prompt-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .prompt-tab {
+      padding: 8px 15px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .prompt-tab.active {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+      color: #fff;
+    }
+    .prompt-panel { display: none; }
+    .prompt-panel.active { display: block; }
+    .prompt-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .prompt-meta p { font-size: 0.88rem; color: var(--muted); }
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--accent-2);
+      background: var(--accent-2);
+      color: #fff;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .copy-btn.copied { background: var(--ok); border-color: var(--ok); }
+    .copy-btn.secondary {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--ink);
+    }
+    .prompt-pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.65;
+      color: var(--ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .docx-addon {
+      margin-top: 14px;
+      padding: 13px 16px;
+      border-radius: 14px;
+      background: var(--bg);
+      border: 1px dashed var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.86rem;
+    }
+
+    /* 테이블 */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 560px; font-size: 0.89rem; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 700; font-size: 0.84rem; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+
+    /* FAQ 아코디언 */
+    .faq-list { display: grid; gap: 10px; }
+    details.faq-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 18px;
+    }
+    details.faq-item summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.95rem;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    details.faq-item summary::-webkit-details-marker { display: none; }
+    details.faq-item summary::after {
+      content: "+";
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    details.faq-item[open] summary::after { content: "−"; }
+    .faq-body {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      font-size: 0.89rem;
+      color: var(--muted);
+      display: grid;
+      gap: 6px;
+    }
+    .faq-body strong { color: var(--ink); }
+
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+    .btn-primary {
+      display: inline-flex; align-items: center; padding: 11px 20px; border-radius: 12px;
+      background: var(--accent-2); color: #fff; font-weight: 700; text-decoration: none; font-size: 0.92rem;
+    }
+    .btn-secondary {
+      display: inline-flex; align-items: center; padding: 11px 18px; border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--ink);
+      font-weight: 600; text-decoration: none; font-size: 0.92rem;
+    }
+    .search-hidden { display: none !important; }
+
+    footer {
+      margin-top: 36px; padding: 26px 0 40px; border-top: 1px solid var(--border);
+      font-size: 0.88rem; color: var(--muted); display: flex; flex-wrap: wrap;
+      justify-content: space-between; gap: 12px;
+    }
+    footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="index.html" class="brand">
+        <img src="assets/icon.png" alt="글숨 앱 아이콘" class="brand-icon" />
+        <span>글숨</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">홈</a>
+        <a href="web/">웹 앱</a>
+        <a href="guide.html" class="active">사용 가이드</a>
+        <a href="voices.html">성우 가이드</a>
+        <a href="index.html#install">설치 안내</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="테마 전환" title="라이트 / 다크 테마 전환">🌙</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-hero">
+      <span class="badge">공식 매뉴얼 · 활용 가이드</span>
+      <h1>글숨 사용 가이드</h1>
+      <p>
+        설치부터 학술 논문 각주·필터 설정, AI를 활용한 낭독용 MD·DOCX 편집 프롬프트, 무료 클라우드 API 키 연동, 자주 묻는 질문까지 한곳에 정리했습니다.
+      </p>
+
+      <div class="search-wrap">
+        <input id="guide-search" class="search-input" type="search" placeholder="키워드로 바로 찾기 (예: 각주, 프롬프트, OCR, API 키, 형광펜, 갤럭시)" aria-label="가이드 내 검색" />
+        <button id="search-clear" class="search-clear" type="button">초기화</button>
+      </div>
+      <div id="search-status" class="search-status" role="status" aria-live="polite"></div>
+
+      <nav class="toc-bar" aria-label="가이드 목차">
+        <a class="toc-chip" href="#quick-start">1. 3분 빠른 시작</a>
+        <a class="toc-chip" href="#academic">2. 학술 논문 설정</a>
+        <a class="toc-chip highlight" href="#ai-prompt">3. AI 낭독용 편집 프롬프트</a>
+        <a class="toc-chip" href="#voices">4. 목소리 · 무료 키 연동</a>
+        <a class="toc-chip" href="#study">5. 메모 · 독서 기록 · MP3</a>
+        <a class="toc-chip" href="#compare">6. 앱 vs 웹 · 단축키</a>
+        <a class="toc-chip" href="#faq">7. 문제 해결 (FAQ)</a>
+      </nav>
+    </div>
+
+    <!-- 1. 3분 빠른 시작 -->
+    <section id="quick-start" data-section>
+      <h2 class="section-title">1. 3분 빠른 시작</h2>
+      <p class="section-desc">처음 글숨을 설치하고 첫 논문을 듣기까지의 핵심 흐름입니다.</p>
+      <div class="grid-2">
+        <article class="card" data-searchable>
+          <span class="pill">Android 설치</span>
+          <h3>안드로이드 APK 설치하기</h3>
+          <ol>
+            <li><a href="index.html">글숨 홈</a>에서 최신 <code>geulsum-v*.apk</code>를 내려받습니다.</li>
+            <li>파일을 열 때 <strong>출처를 알 수 없는 앱 허용</strong> 스위치를 켭니다.</li>
+            <li>삼성 갤럭시에서 차단이 뜨면 <strong>설정 → 보안 및 개인정보 보호 → 보안 위험 자동 차단</strong>을 잠시 끈 뒤 설치하세요.</li>
+          </ol>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill ok">설치 없음</span>
+          <h3>PC · 아이폰에서는 웹 앱으로 바로 시작</h3>
+          <p>별도 설치 없이 <a href="web/">글숨 웹 앱</a>을 Chrome이나 Safari에서 열면 즉시 문서를 올려 들을 수 있습니다. PC의 넓은 화면에서는 텍스트와 원본 PDF를 <strong>나란히 보기</strong>로 함께 읽을 수 있습니다.</p>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">문서 올리기</span>
+          <h3>6대 문서 포맷과 추천 형식</h3>
+          <p>서재 하단의 <strong>파일 올리기</strong> 버튼으로 <strong>PDF, DOCX, HWPX, EPUB, MD, TXT</strong> 파일을 열 수 있습니다. 직접 작성한 원고나 변환 문서라면 PDF보다 <strong>DOCX, HWPX, MD</strong>로 올릴 때 각주와 목차가 100% 정확하게 인식됩니다.</p>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">읽기 화면</span>
+          <h3>리플로우 뷰 · 원본 뷰 전환과 터치 재생</h3>
+          <ul>
+            <li><strong>리플로우 뷰</strong>: 모바일 화면 폭에 맞춰 글자 크기를 자유롭게 조절하며 읽습니다.</li>
+            <li><strong>원본 페이지 뷰</strong>: 논문 원본 레이아웃과 하단 각주를 그대로 보며 탐색합니다.</li>
+            <li>어느 화면에서든 <strong>원하는 문장을 한 번 터치</strong>하면 그 위치부터 바로 낭독이 시작됩니다.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 2. 학술 논문 낭독 핵심 설정 -->
+    <section id="academic" data-section>
+      <h2 class="section-title">2. 학술 논문 낭독 핵심 설정</h2>
+      <p class="section-desc">읽기 화면 하단의 설정 버튼 → 「필터 · 사전」에서 논문 읽기에 맞춘 세부 옵션을 조절할 수 있습니다.</p>
+      <div class="grid-2">
+        <article class="card" data-searchable>
+          <span class="pill">각주 3모드</span>
+          <h3>본문 각주와 1페이지 별표(*) 각주</h3>
+          <ul>
+            <li><strong>바로 이어서 읽기</strong>: 각주 번호가 나오면 본문을 잠시 멈추고 다른 음색으로 각주를 읽은 뒤 본문으로 복귀합니다.</li>
+            <li><strong>터치 시 읽기</strong>: 본문만 매끄럽게 듣고, 궁금한 각주 배지를 눌렀을 때만 읽습니다.</li>
+            <li><strong>건너뛰기</strong>: 각주를 모두 생략하고 본문 흐름에 집중합니다.</li>
+            <li>논문 첫 페이지 하단의 <code>*</code>, <code>**</code> 저자 소속·사사 각주도 자동 인식해 자연스럽게 연결합니다.</li>
+          </ul>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">스마트 필터</span>
+          <h3>방해 요소를 걸러내는 학술 필터 4종</h3>
+          <ul>
+            <li><strong>한자 · 영문 병기 생략</strong>: <code>자유주의(自由主義)</code> 같은 괄호 병기를 건너뛰어 흐름이 끊기지 않게 합니다.</li>
+            <li><strong>본문 내주 인용 건너뛰기</strong>: <code>(김민수, 2024: 12)</code> 같은 인용 표기를 생략합니다.</li>
+            <li><strong>표 · 수식 3모드</strong>: 그대로 읽기 / 캡션만 읽기(추천) / 모두 건너뛰기 중 선택합니다.</li>
+            <li><strong>참고문헌 자동 정지</strong>: 본문이 끝나고 참고문헌(References)이 시작되면 자동으로 멈춥니다.</li>
+          </ul>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">자동 발음 보정</span>
+          <h3>한·영 자동 성우 전환과 로마자·약어 처리</h3>
+          <p>영문 초록이나 인용문이 나오면 설정된 영어 성우로 자동 전환됩니다. 또한 <code>p. 42</code>(42쪽), <code>et al.</code>(등), 소문자·괄호 로마자(<code>(i)</code>, <code>제 iv장</code>), 웹 주소(URL)도 귀로 듣기 자연스럽게 자동 변환합니다.</p>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">발음 사전</span>
+          <h3>사용자 맞춤 발음 사전 (일반 · 정규식)</h3>
+          <p>자주 나오는 전공 용어나 고유명사를 원하는 발음으로 치환할 수 있습니다.</p>
+          <ul>
+            <li>일반 치환 예: <code>LLM</code> → <code>엘엘엠</code>, <code>KCI</code> → <code>케이씨아이</code></li>
+            <li>정규식(Regex) 예: 특정 기호나 반복 머리말 패턴을 빈 칸으로 치환해 생략</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3. AI로 논문과 북 챕터를 낭독용 MD·DOCX로 편집하기 -->
+    <section id="ai-prompt" data-section>
+      <h2 class="section-title">3. AI로 논문·북 챕터를 낭독용 MD·DOCX로 편집하기</h2>
+      <p class="section-desc">
+        오래된 PDF나 복잡한 다단 북 챕터는 ChatGPT, Claude, Gemini에 올려 아래 프롬프트로 <strong>글숨 맞춤형 마크다운(.md) 또는 워드(.docx)</strong>로 변환하면 훨씬 매끄럽게 들을 수 있습니다.
+      </p>
+
+      <div class="prompt-shell" data-searchable>
+        <div class="prompt-tabs" role="tablist" aria-label="AI 편집 프롬프트 종류">
+          <button type="button" class="prompt-tab active" data-tab="preserve" role="tab" aria-selected="true">프롬프트 A · 원문 보존형 학술 정독용 (.md / .docx)</button>
+          <button type="button" class="prompt-tab" data-tab="readaloud" role="tab" aria-selected="false">프롬프트 B · 오디오북 스타일 순수 낭독용 (.낭독용.md)</button>
+        </div>
+
+        <!-- 프롬프트 A -->
+        <div class="prompt-panel active" id="panel-preserve">
+          <div class="prompt-meta">
+            <p><strong>추천 상황:</strong> 논문을 한 문장도 빠뜨리지 않고 공부하며, 글숨의 <strong>목차 이동</strong>과 <strong>각주 3모드</strong>를 100% 활용하고 싶을 때</p>
+            <button type="button" class="copy-btn" data-copy-target="prompt-a-text">프롬프트 A 복사</button>
+          </div>
+          <pre class="prompt-pre" id="prompt-a-text">당신은 학술 논문과 단행본 북 챕터를 음성 리더 앱 '글숨(Geulsum)'에서 낭독하기 좋게 정제하는 전문 편집자입니다.
+첨부한 문서(PDF/텍스트)를 아래 규칙에 따라 깔끔한 마크다운(.md)으로 변환해 주세요.
+
+[필수 원칙]
+1. 원문 보존: 내용을 임의로 요약, 생략, 재서술하지 말고 원문 문장을 그대로 유지하세요.
+2. 읽기 순서 복원: 2단 편집의 좌우 열 순서를 정확히 복원하고, 줄 끝에서 끊긴 문장과 하이픈(-) 분절 단어를 자연스럽게 이어 붙이세요.
+3. 노이즈 제거: 각 페이지의 머리글(러닝헤드), 바닥글, 쪽번호, 워터마크만 제거하세요.
+
+[글숨 파서 최적화 구조]
+4. 제목 메타데이터: 문서 최상단에 YAML 헤더로 제목을 넣으세요.
+   ---
+   title: "문서 제목"
+   ---
+5. 목차 구조화: 장, 절, 항 제목을 마크다운 헤딩(#, ##, ###)으로 정리하세요.
+6. 각주 연동: 본문 각주 번호는 [^1], [^2] 형식으로 표기하고, 각주 본문은 문서 맨 아래에 다음 형식으로 모아 주세요.
+   [^1]: 첫 번째 각주 내용
+   [^2]: 두 번째 각주 내용
+7. 표와 그림: 복잡한 표는 깨진 셀 나열 대신 캡션과 핵심 내용을 읽을 수 있는 짧은 문장 목록으로 정리하고, 그림은 캡션만 남기세요.
+
+출력은 설명 없이 바로 저장해 쓸 수 있는 마크다운 코드 블록으로 제공해 주세요.</pre>
+        </div>
+
+        <!-- 프롬프트 B -->
+        <div class="prompt-panel" id="panel-readaloud">
+          <div class="prompt-meta">
+            <p><strong>추천 상황:</strong> 산책·운전·이동 중에 각주나 괄호 인용 방해 없이 오디오북처럼 매끄럽게 귀로 듣고 싶을 때</p>
+            <button type="button" class="copy-btn" data-copy-target="prompt-b-text">프롬프트 B 복사</button>
+          </div>
+          <pre class="prompt-pre" id="prompt-b-text">당신은 학술 논문과 북 챕터를 TTS 음성 낭독에 최적화하는 전문 편집자입니다.
+첨부한 문서를 귀로 들었을 때 막힘없이 자연스럽게 흐르는 '낭독용 마크다운(.낭독용.md)'으로 편집해 주세요.
+
+[필수 원칙]
+1. 내용 충실: 논지와 본문 문장을 임의로 요약하거나 바꾸지 말고, 낭독을 방해하는 시각적 기호와 학술 메타 요소만 정리하세요.
+2. 읽기 순서 복원: 2단 편집 순서와 끊긴 줄바꿈을 매끄럽게 복원하고, 머리글·바닥글·쪽번호·HTML 주석·수평선(---)을 제거하세요.
+
+[낭독 방해 요소 제거]
+3. 주(Notes), 각주, 미주, 참고문헌(References/Bibliography) 섹션 전체와 본문 내 각주 번호([^1], 위첨자 숫자)를 제거하세요.
+4. 원문 URL과 마크다운 링크 주소는 제거하고 링크 텍스트만 남기세요.
+5. 괄호 인용((405), (김민수, 2024: 12), (Schaeffer, 157) 등)과 단순 중복 영문·한자 병기를 제거하세요. 단, AI, XML, GIS, CSS처럼 원문 표기가 꼭 필요한 기술 약어와 고유명사는 유지하세요.
+
+[귀로 듣기 좋은 호흡 처리]
+6. 블록 인용문(>)은 기호를 제거하고 앞뒤에 '인용 시작.'과 '인용 끝.'을 붙여 구분하세요.
+7. 본문 내 굵은 글꼴(**...**)은 기호를 제거하고 앞뒤에 짧은 쉼표(,)를 넣어 강조 호흡을 살리세요. 조사나 어미가 붙은 경우 어절 뒤에 쉼표를 두세요(예: ', 구축하기를,'). 제목과 독립 문장 전체 강조에는 쉼표를 넣지 마세요.
+8. 표와 수식은 캡션과 핵심 의미만 귀로 이해하기 쉬운 평서문으로 간결하게 풀어쓰세요.
+9. 서지 정보(저자, 수록처 등)는 문서 맨 앞에 한두 줄의 자연스러운 한국어 문장으로 다듬어 주세요.
+
+출력은 설명 없이 바로 저장해 쓸 수 있는 마크다운 코드 블록으로 제공해 주세요.</pre>
+        </div>
+
+        <div class="docx-addon">
+          <div>
+            <strong>워드(.docx) 파일로 바로 받고 싶다면?</strong> 파일 생성을 지원하는 AI(Claude, ChatGPT 등)에 위 프롬프트 맨 아래에 다음 한 줄을 덧붙여 보세요.<br />
+            <code>위 편집 결과를 마크다운(.md)과 워드(.docx) 파일로 각각 생성해 다운로드 링크를 만들어 주세요.</code>
+          </div>
+          <button type="button" class="copy-btn secondary" data-copy-text="위 편집 결과를 마크다운(.md)과 워드(.docx) 파일로 각각 생성해 다운로드 링크를 만들어 주세요.">추가 문구 복사</button>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top: 14px;">
+        <article class="card" data-searchable>
+          <span class="pill">1단계</span>
+          <h3>AI에 문서 첨부</h3>
+          <p>ChatGPT, Claude, Gemini 중 편한 AI에 논문 PDF나 단행본 북 챕터 파일을 올립니다.</p>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">2단계</span>
+          <h3>프롬프트 붙여넣기</h3>
+          <p>목적에 맞는 프롬프트 A 또는 B를 복사해 실행합니다. 긴 단행본은 출력 길이 제한을 피해 <strong>챕터·절 단위로 나누어</strong> 변환하면 누락이 없습니다.</p>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">3단계</span>
+          <h3>저장 후 글숨에 올리기</h3>
+          <p>내려받은 <code>.md</code> 또는 <code>.docx</code> 파일을 글숨 서재에 올리면 목차와 문장이 깨끗하게 낭독됩니다. (개인 학습·청취 용도로만 활용해 주세요.)</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 4. 목소리 엔진 설정과 무료 클라우드 키 연동 -->
+    <section id="voices" data-section>
+      <h2 class="section-title">4. 목소리 엔진 설정과 무료 클라우드 키 연동</h2>
+      <p class="section-desc">읽기 화면 설정 → 「음성 · 성우」 탭에서 사용 환경에 맞는 엔진을 자유롭게 선택할 수 있습니다.</p>
+
+      <div class="grid-2">
+        <article class="card" data-searchable>
+          <span class="pill">기본 · 오프라인</span>
+          <h3>Edge 음성과 Supertonic 3·2</h3>
+          <ul>
+            <li><strong>Microsoft Edge 음성</strong>: 설치 직후 가입 없이 바로 쓰는 무료 고음질 음성입니다.</li>
+            <li><strong>Supertonic 3 / 2</strong>: Wi-Fi에서 1회 다운로드(약 380MB / 251MB)하면 비행기나 지하철에서도 100% 오프라인으로 10명 성우를 무제한 쓸 수 있습니다.</li>
+            <li><strong>용량 관리</strong>: 설정창의 오프라인 모델 관리 카드에서 설치 용량을 확인하고, 쓰지 않는 구버전(예: Supertonic 2)을 원터치로 삭제할 수 있습니다.</li>
+          </ul>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill ok">성우 미리 듣기</span>
+          <h3>성우별 실제 목소리 미리 들어보기</h3>
+          <p>앱을 설정하기 전에 Edge, Supertonic 3(한국어·한영혼용·영어) 등 전체 성우의 실제 발음과 음색을 웹페이지에서 바로 비교해 볼 수 있습니다.</p>
+          <div class="cta-row" style="margin-top: 12px;">
+            <a class="btn-secondary" href="voices.html">성우 목소리 미리 듣기 →</a>
+          </div>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">월 50만 자 무료</span>
+          <h3>Azure AI Speech 무료 키 연동</h3>
+          <ol>
+            <li>Microsoft Azure 포털에서 <strong>Speech</strong> 리소스를 가격 책정 계층 <strong>Free F0</strong>, 리전 <strong>Korea Central</strong>로 생성합니다.</li>
+            <li>생성된 리소스의 <strong>키 및 엔드포인트</strong>에서 키 1을 복사합니다.</li>
+            <li>글숨 설정 → 「음성 · 성우」 → Azure AI 선택 후 키와 리전(<code>koreacentral</code>)을 입력합니다.</li>
+          </ol>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">월 최대 500만 자 무료</span>
+          <h3>Google Cloud TTS 무료 키 연동</h3>
+          <ol>
+            <li>Google Cloud Console에서 프로젝트를 만들고 <strong>Cloud Text-to-Speech API</strong>를 사용 설정합니다.</li>
+            <li><strong>API 및 서비스 → 사용자 인증 정보</strong>에서 새 <strong>API 키</strong>를 생성합니다.</li>
+            <li>글숨 설정 → 「음성 · 성우」 → Google Cloud 선택 후 발급받은 API 키를 입력합니다.</li>
+          </ol>
+        </article>
+      </div>
+      <div class="note-box">
+        <strong>보안 안내:</strong> 입력한 API 키와 다운로드한 오프라인 음성 모델은 모두 <strong>사용자 기기 내부에만 저장</strong>되며, 글숨 제작자나 외부 서버로 전송되지 않습니다.
+      </div>
+    </section>
+
+    <!-- 5. 연구 메모, 독서 기록, MP3 오디오북 -->
+    <section id="study" data-section>
+      <h2 class="section-title">5. 연구 메모, 독서 기록, MP3 오디오북</h2>
+      <p class="section-desc">단순히 듣는 것을 넘어 연구 노트 정리와 독서 습관 관리까지 이어집니다.</p>
+      <div class="grid-2">
+        <article class="card" data-searchable>
+          <span class="pill">형광펜 · 음성 메모</span>
+          <h3>문장 길게 눌러 하이라이트와 메모 남기기</h3>
+          <p>리플로우 뷰와 원본 페이지 뷰 어디서든 <strong>문장을 길게 누르면</strong> 4색 형광펜, 텍스트 메모, 음성 메모 녹음 메뉴가 열립니다. 낭독 중에도 손쉽게 중요한 구절을 표시할 수 있습니다.</p>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">내보내기</span>
+          <h3>하이라이트 · 메모 모아보기 및 MD·TXT 추출</h3>
+          <p>리더 상단 더보기(<code>⋮</code>) → <strong>하이라이트 · 메모 모아보기</strong>에서 전체 주석을 한눈에 확인하고, <code>MD</code>(기본) 또는 <code>TXT</code> 파일로 기기에 저장하거나 다른 앱으로 바로 공유할 수 있습니다.</p>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">독서 기록</span>
+          <h3>프리즘 그래프와 12주 독서 잔디</h3>
+          <p>서재 상단 차트 아이콘을 누르면 실제 낭독 시간과 완독 문장 수가 자동 집계된 대시보드가 열립니다. 오늘의 독서량, 연속 독서일, 7일·30일 프리즘 그래프, 접이식 12주 독서 잔디, 문서별 누적 기록을 확인하세요.</p>
+        </article>
+        <article class="card" data-searchable>
+          <span class="pill">오디오북</span>
+          <h3>논문 전체 MP3 오디오북 추출 (Android)</h3>
+          <p>읽기 화면 더보기 메뉴에서 현재 논문이나 책을 <strong>MP3 오디오 파일로 한 번에 추출</strong>해 소장하거나 공유할 수 있습니다.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 6. Android 앱 vs Web 버전 비교 및 단축키 -->
+    <section id="compare" data-section>
+      <h2 class="section-title">6. Android 앱 vs Web 버전 비교 및 단축키</h2>
+      <p class="section-desc">사용 환경에 따라 안드로이드 앱과 웹 앱을 함께 활용하면 가장 편리합니다.</p>
+
+      <div class="table-wrap" data-searchable>
+        <table>
+          <thead>
+            <tr>
+              <th>기능</th>
+              <th>Android 앱</th>
+              <th>Web 버전 (/web/)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>6대 포맷 (PDF · DOCX · HWPX · EPUB · MD · TXT)</strong></td><td>지원</td><td>지원</td></tr>
+            <tr><td><strong>각주 3모드 · 학술 필터 · 2단 논문 정렬</strong></td><td>지원</td><td>지원</td></tr>
+            <tr><td><strong>오프라인 Supertonic 3 · 2 및 클라우드 BYOK</strong></td><td>지원</td><td>지원 (브라우저 OPFS 저장)</td></tr>
+            <tr><td><strong>4색 형광펜 · 텍스트/음성 메모 · MD 내보내기</strong></td><td>지원</td><td>지원</td></tr>
+            <tr><td><strong>독서 기록 대시보드</strong></td><td>지원 (12주 잔디 포함)</td><td>지원</td></tr>
+            <tr><td><strong>스캔 PDF 자동·수동 OCR (ML Kit)</strong></td><td><strong>앱 전용 지원</strong></td><td>미지원 (텍스트 PDF 권장)</td></tr>
+            <tr><td><strong>화면 꺼짐 백그라운드 재생 · 통화/내비 이어듣기</strong></td><td><strong>앱 전용 지원</strong></td><td>브라우저 탭 유지 필요</td></tr>
+            <tr><td><strong>논문 전체 MP3 오디오북 추출</strong></td><td><strong>앱 전용 지원</strong></td><td>미지원</td></tr>
+            <tr><td><strong>텍스트 + 원본 PDF 나란히 보기 &amp; 키보드 단축키</strong></td><td>단일 화면 전환</td><td><strong>웹 전용 지원</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top: 14px;" data-searchable>
+        <span class="pill ok">Web 단축키</span>
+        <h3>웹 버전 키보드 단축키</h3>
+        <p>PC 브라우저에서 마우스 없이 빠르게 탐색할 수 있습니다.</p>
+        <ul>
+          <li><code>Space</code>: 낭독 재생 / 일시 정지</li>
+          <li><code>←</code> / <code>→</code>: 이전 문장 / 다음 문장으로 이동</li>
+          <li><code>↑</code> / <code>↓</code>: 이전 문단 / 다음 문단으로 이동</li>
+          <li><code>Ctrl + K</code> (Mac은 <code>Cmd + K</code>): 문서 내 검색창 열기·닫기</li>
+          <li><code>Esc</code>: 열린 검색창, 메뉴, 타이머 팝업 닫기</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 7. 자주 묻는 질문 및 문제 해결 -->
+    <section id="faq" data-section>
+      <h2 class="section-title">7. 자주 묻는 질문 및 문제 해결 (FAQ)</h2>
+      <p class="section-desc">질문을 눌러 해결 방법을 바로 확인하세요.</p>
+
+      <div class="faq-list">
+        <details class="faq-item" data-searchable>
+          <summary>삼성 갤럭시에서 APK 설치가 차단된다고 나옵니다.</summary>
+          <div class="faq-body">
+            <p>One UI의 <strong>보안 위험 자동 차단</strong> 기능이 켜져 있으면 Google Play Store 외부 APK 설치가 일시적으로 막힐 수 있습니다.</p>
+            <p><strong>해결 방법:</strong> 스마트폰의 <strong>설정 → 보안 및 개인정보 보호 → 보안 위험 자동 차단</strong>을 잠시 끈 뒤 글숨 APK를 설치하고, 설치가 끝나면 다시 켜 두셔도 앱은 정상 작동합니다.</p>
+          </div>
+        </details>
+
+        <details class="faq-item" data-searchable>
+          <summary>PDF 글자가 깨지거나 스캔된 PDF라서 문장이 안 읽혀요.</summary>
+          <div class="faq-body">
+            <p>글숨은 텍스트가 없는 스캔 PDF나 글꼴이 손상된 줄을 자동으로 감지해 하이브리드 OCR을 수행합니다. 만약 자동 감지에서 누락된 페이지가 있다면 읽기 화면 상단 더보기(<code>⋮</code>) 메뉴에서 <strong>수동 한글 OCR 다시 읽기</strong>를 실행하면 해당 문서를 전체 재인식합니다.</p>
+            <p>표와 각주가 매우 복잡한 문서는 위 <strong>3번 섹션의 AI 편집 프롬프트</strong>로 <code>.md</code>나 <code>.docx</code>로 변환해 올리시면 가장 깨끗하게 들을 수 있습니다.</p>
+          </div>
+        </details>
+
+        <details class="faq-item" data-searchable>
+          <summary>화면을 끄고 몇 분 지나면 낭독이 멈춥니다.</summary>
+          <div class="faq-body">
+            <p>스마트폰의 절전(배터리 최적화) 정책이 백그라운드 음성 서비스를 제한할 때 발생할 수 있습니다.</p>
+            <p><strong>해결 방법:</strong> 안드로이드 <strong>설정 → 애플리케이션 → 글숨 → 배터리</strong>에서 <strong>제한 없음</strong>으로 변경하면 화면이 꺼진 상태에서도 장시간 안정적으로 이어 들을 수 있습니다.</p>
+          </div>
+        </details>
+
+        <details class="faq-item" data-searchable>
+          <summary>운전 중 TMap 내비게이션이나 전화·카톡 알림이 오면 어떻게 되나요?</summary>
+          <div class="faq-body">
+            <p>TMap 등 내비게이션 안내음이나 카카오톡 알림음이 울릴 때는 잠시 멈췄다가 안내가 끝나면 <strong>끊긴 위치에서 자동으로 이어서 낭독</strong>합니다. 전화가 올 때도 통화 중 일시 정지했다가 통화 종료 후 자동으로 재개합니다. 반면 유튜브나 음악 앱처럼 다른 미디어 콘텐츠를 직접 재생할 때는 일시 정지 상태를 유지합니다.</p>
+          </div>
+        </details>
+
+        <details class="faq-item" data-searchable>
+          <summary>내가 올린 논문 파일이나 메모, API 키가 외부 서버로 전송되나요?</summary>
+          <div class="faq-body">
+            <p><strong>아니요.</strong> 글숨은 광고와 회원가입이 없으며, 올린 문서, 형광펜, 음성 메모, 독서 기록, API 키는 모두 <strong>사용자 기기 내부에만 저장</strong>됩니다. 오프라인 엔진(Supertonic 3·2, 기기 내장 음성)을 사용하면 인터넷 연결 없이도 완전히 로컬에서 동작합니다.</p>
+          </div>
+        </details>
+      </div>
+
+      <div class="cta-row">
+        <a class="btn-primary" href="index.html#install">최신 APK 설치하러 가기</a>
+        <a class="btn-secondary" href="voices.html">성우 목소리 미리 듣기</a>
+        <a class="btn-secondary" href="web/">웹 앱 바로 열기</a>
+      </div>
+    </section>
+
+    <footer>
+      <div><strong>글숨 · 논문과 책을 소리 내어 읽습니다.</strong> · 제작 성균관대학교 국어국문학과 노대원 교수</div>
+      <div><a href="mailto:novum@skku.edu">novum@skku.edu</a> · <a href="index.html">홈으로</a></div>
+    </footer>
+  </main>
+
+  <script>
+    (function initThemeToggle() {
+      const KEY = "geulsum_home_theme";
+      const root = document.documentElement;
+      const btn = document.getElementById("theme-toggle");
+      if (!btn) return;
+      const isDarkNow = () => {
+        const saved = root.getAttribute("data-theme");
+        if (saved === "dark") return true;
+        if (saved === "light") return false;
+        return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      };
+      const syncIcon = () => {
+        const dark = isDarkNow();
+        btn.textContent = dark ? "☀️" : "🌙";
+        btn.title = dark ? "페이퍼(라이트) 테마로 전환" : "다크 테마로 전환";
+      };
+      try {
+        const stored = localStorage.getItem(KEY);
+        if (stored === "dark" || stored === "light") root.setAttribute("data-theme", stored);
+      } catch (_) {}
+      syncIcon();
+      btn.addEventListener("click", () => {
+        const next = isDarkNow() ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        try { localStorage.setItem(KEY, next); } catch (_) {}
+        syncIcon();
+      });
+    })();
+
+    (function initPromptTabsAndCopy() {
+      const tabs = document.querySelectorAll(".prompt-tab");
+      const panels = {
+        preserve: document.getElementById("panel-preserve"),
+        readaloud: document.getElementById("panel-readaloud")
+      };
+      tabs.forEach(tab => {
+        tab.addEventListener("click", () => {
+          const key = tab.dataset.tab;
+          tabs.forEach(t => {
+            const active = t === tab;
+            t.classList.toggle("active", active);
+            t.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          Object.entries(panels).forEach(([k, el]) => {
+            if (el) el.classList.toggle("active", k === key);
+          });
+        });
+      });
+
+      document.querySelectorAll(".copy-btn").forEach(btn => {
+        const origText = btn.textContent;
+        btn.addEventListener("click", async () => {
+          const targetId = btn.dataset.copyTarget;
+          const text = targetId
+            ? (document.getElementById(targetId)?.textContent || "")
+            : (btn.dataset.copyText || "");
+          if (!text) return;
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+          }
+          btn.classList.add("copied");
+          btn.textContent = "✓ 복사됨";
+          setTimeout(() => {
+            btn.classList.remove("copied");
+            btn.textContent = origText;
+          }, 1800);
+        });
+      });
+    })();
+
+    (function initGuideSearch() {
+      const input = document.getElementById("guide-search");
+      const clearBtn = document.getElementById("search-clear");
+      const statusEl = document.getElementById("search-status");
+      const items = Array.from(document.querySelectorAll("[data-searchable]"));
+      const sections = Array.from(document.querySelectorAll("section[data-section]"));
+      if (!input) return;
+
+      function runFilter() {
+        const q = input.value.trim().toLowerCase();
+        clearBtn.style.display = q ? "inline-block" : "none";
+        if (!q) {
+          items.forEach(el => el.classList.remove("search-hidden"));
+          sections.forEach(sec => sec.classList.remove("search-hidden"));
+          statusEl.textContent = "";
+          return;
+        }
+        let matchCount = 0;
+        items.forEach(el => {
+          const hit = el.textContent.toLowerCase().includes(q);
+          el.classList.toggle("search-hidden", !hit);
+          if (hit) {
+            matchCount++;
+            if (el.tagName === "DETAILS") el.open = true;
+          }
+        });
+        sections.forEach(sec => {
+          const visible = sec.querySelectorAll("[data-searchable]:not(.search-hidden)").length > 0;
+          sec.classList.toggle("search-hidden", !visible);
+        });
+        statusEl.textContent = matchCount > 0
+          ? `"${input.value.trim()}" 관련 항목 ${matchCount}건을 찾았습니다.`
+          : `"${input.value.trim()}"와 일치하는 항목이 없습니다. 다른 키워드로 검색해 보세요.`;
+      }
+
+      input.addEventListener("input", runFilter);
+      clearBtn.addEventListener("click", () => {
+        input.value = "";
+        runFilter();
+        input.focus();
+      });
+    })();
+  </script>
+</body>
+</html>
