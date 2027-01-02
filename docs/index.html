@@ -958,6 +958,87 @@
       color: var(--muted);
     }
 
+    /* GitHub 별(Star) 추천 안내 */
+    .hero-star-note {
+      margin: 14px auto 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .hero-star-note a {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--accent);
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .hero-star-note a svg {
+      color: #f59e0b;
+      flex-shrink: 0;
+    }
+    .hero-star-note a:hover { opacity: 0.85; }
+
+    .star-banner {
+      margin: 24px 0 8px;
+      padding: 22px 24px;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .star-banner-body {
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+    .star-banner h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: var(--ink);
+    }
+    .star-banner p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.6;
+      word-break: keep-all;
+    }
+    .star-banner p a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .btn-star {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 0.9rem;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: transform 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .btn-star svg {
+      color: #f59e0b;
+      flex-shrink: 0;
+    }
+    .btn-star:hover {
+      transform: translateY(-1px);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
     /* 라이트박스 모달 */
     .lightbox {
       position: fixed;
@@ -1066,6 +1147,10 @@
           </a>
           <span class="cta-sub">설치 없음 · Chrome/Safari</span>
         </div>
+      </div>
+
+      <div class="hero-star-note">
+        마음에 드셨다면 <a href="https://github.com/daewonnoh/geulsum" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>GitHub에서 별(Star)</a>을 눌러 추천해 주세요.
       </div>
 
       <div class="showcase" aria-label="글숨 웹 및 안드로이드 미리보기">
@@ -1368,6 +1453,21 @@
         </div>
       </div>
     </section>
+
+    <div class="star-banner" role="region" aria-label="GitHub 추천 안내">
+      <div class="star-banner-body">
+        <h3>글숨이 마음에 드셨나요?</h3>
+        <p>
+          무료로 공개된 오픈소스 프로젝트입니다. 사용하시면서 도움이 되셨다면
+          <a href="https://github.com/daewonnoh/geulsum" target="_blank" rel="noopener">GitHub에서 별(Star)</a>을 눌러 추천해 주세요.
+          여러분의 응원이 지속적인 기능 개선에 큰 힘이 됩니다.
+        </p>
+      </div>
+      <a class="btn-star" href="https://github.com/daewonnoh/geulsum" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>GitHub에서 별 누르기</span>
+      </a>
+    </div>
 
     <footer class="creator-footer">
       <div class="creator-meta">
